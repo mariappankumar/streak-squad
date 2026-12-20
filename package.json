@@ -1,0 +1,12 @@
+{
+  "name": "streak-squad",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "node dev.mjs" },
+  "dependencies": {
+    "@vercel/blob": "^2.0.0",
+    "web-push": "^3.6.7"
+  },
+  "engines": { "node": ">=20" }
+}
