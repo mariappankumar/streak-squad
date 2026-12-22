@@ -1,4 +1,4 @@
-const CACHE = 'ss-v41';
+const CACHE = 'ss-v42';
 const SHELL = ['/', '/style.css', '/app.js', '/logic.js', '/themes.js', '/food.js', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {

@@ -922,7 +922,8 @@ function foodHTML() {
 }
 function openFoodEntry(mode = 'log') {
   if (!UI.fd || UI.fd.mode !== mode) UI.fd = { mode, text: '', prev: [], busy: false };
-  openSheet(foodEntryHTML(), () => { drawEntry(); setTimeout(() => $('#fd-text')?.focus(), 60); });
+  // focus right inside the tap (so phones open the keyboard) and without scrolling the page
+  openSheet(foodEntryHTML(), (sheet) => { sheet.classList.add('tall'); drawEntry(); $('#fd-text')?.focus({ preventScroll: true }); });
 }
 // The box itself is never redrawn while typing, so the keyboard stays open.
 function foodEntryHTML() {
@@ -930,7 +931,7 @@ function foodEntryHTML() {
   return `<div class="fhead"><h3>${planning ? '📝 Plan your day' : '🍽️ Add food'}</h3><button class="fx" data-fd="close" aria-label="Close">✕</button></div>
     <div class="fnew">
       <div class="capbox"><div id="fd-caps" class="caps"></div>
-        <input id="fd-text" autocomplete="off" enterkeyhint="enter" placeholder="${planning ? 'What will you eat today? e.g. 3 idli' : 'What did you just eat? e.g. 2 eggs'}" value="${esc(st.text)}"></div>
+        <textarea id="fd-text" rows="3" autocomplete="off" enterkeyhint="enter" placeholder="${planning ? 'What will you eat today? Add many items, e.g. 3 idli, 1 bowl sambar, paneer 75 gram, 2 eggs' : 'What did you just eat? Add one or more, e.g. 2 eggs, 1 banana'}">${esc(st.text)}</textarea></div>
       <div class="sub fhow">Type “2 idli” or “idli 2”, then a comma or Enter</div>
       <div id="fd-sug" class="sug">${sugHTML(st.text)}</div>
       <div id="fd-foot"></div>
