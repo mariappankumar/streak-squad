@@ -451,7 +451,7 @@ function openSheet(html, onMount) {
   UI.sheet = d;
   onMount && onMount(d.firstElementChild);
 }
-function closeSheet() { if (UI.sheet) { UI.sheet.remove(); UI.sheet = null; } unlockScroll(); }
+function closeSheet() { stopVoice(); if (UI.sheet) { UI.sheet.remove(); UI.sheet = null; } unlockScroll(); }
 function openFull(html) {
   document.querySelectorAll('.full').forEach((x) => x.remove());
   const d = document.createElement('div');
@@ -920,7 +920,39 @@ function foodHTML() {
     <div class="frow"><button class="btn" data-fd="plan">📝 Plan food</button><button class="btn sec2" data-fd="open">＋ Add food</button></div>
     ${rows ? `<div class="flog">${rows}</div>` : '<div class="sub fhint">Plan your meals in the morning, then tick them off</div>'}`;
 }
+// ---------- voice entry ----------
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function stopVoice() { const r = rec; rec = null; if (r) r.abort(); }
+function voiceUI() { const b = $('#fd-mic'); if (!b) return; b.classList.toggle('on', !!rec); b.textContent = rec ? '⏹ Listening… tap to stop' : '🎤 Speak'; }
+function toggleVoice() {
+  if (rec) return rec.stop();
+  const before = ($('#fd-text')?.value || '').trim().replace(/,$/, '');
+  const r = new Speech();
+  r.lang = 'en-IN';
+  r.interimResults = true;
+  let heard = '';
+  r.onresult = (e) => {
+    const ta = $('#fd-text'); if (rec !== r || !ta) return;
+    heard = [...e.results].map((x) => x[0].transcript).join(' ').trim();
+    ta.value = UI.fd.text = before ? before + ', ' + heard : heard;
+  };
+  r.onerror = (e) => {
+    const why = { 'not-allowed': 'Allow the microphone to use voice', 'service-not-allowed': 'Voice isn’t available here — use your keyboard’s mic', 'no-speech': 'Didn’t hear anything — try again', network: 'Voice needs an internet connection' };
+    if (e.error !== 'aborted') toast(why[e.error] || 'Voice didn’t work — try again');
+  };
+  r.onend = () => {
+    if (rec !== r) return;
+    rec = null;
+    if (heard) foodAct('calc'); else voiceUI();
+  };
+  rec = r;
+  try { r.start(); } catch { rec = null; toast('Voice didn’t work — try again'); }
+  voiceUI();
+}
+
 function openFoodEntry(mode = 'log') {
+  stopVoice();
   if (!UI.fd || UI.fd.mode !== mode) UI.fd = { mode, text: '', prev: null, busy: false };
   openSheet(foodEntryHTML(), () => setTimeout(() => $('#fd-text')?.focus(), 60));
 }
@@ -934,6 +966,7 @@ function foodEntryHTML() {
   return `<div class="fhead"><h3>${planning ? '📝 Plan your day' : '🍽️ Add food'}</h3><button class="fx" data-fd="close" aria-label="Close">✕</button></div>
     <div class="fnew">
       <textarea id="fd-text" class="in" rows="2" maxlength="300" placeholder="2 idli, 1 bowl sambar, 1 egg">${esc(st.text)}</textarea>
+      ${Speech ? '<button type="button" class="btn block sec2" id="fd-mic" data-fd="mic">🎤 Speak</button>' : ''}
     <div id="fd-sug" class="sug">${sugHTML(st.text)}</div>
       <button class="btn block ${prev ? 'sec2' : ''}" data-fd="calc">Calculate</button>
       ${prev ? `<div class="fdprev">${prev.length ? prev.map((x, i) => `<div class="fdrow pv ${x.unknown ? 'unk' : ''}"><div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small>${x.unknown ? '<small class="warn">Not found — enter numbers</small>' : ''}</div>
@@ -944,6 +977,8 @@ function foodEntryHTML() {
 }
 async function foodAct(spec) {
   const st = UI.fd, [a, arg] = spec.split('|');
+  if (a === 'mic') return toggleVoice();
+  stopVoice();
   if (a === 'open') return openFoodEntry();
   if (a === 'plan') return openFoodEntry('plan');
   if (a === 'ptog' || a === 'pdel') {

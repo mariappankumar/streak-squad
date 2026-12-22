@@ -403,10 +403,24 @@ function findFood(name) {
 }
 const r1 = (x) => Math.round(x * 10) / 10;
 
+// Dictated text has no commas and often spells numbers out: "three idli one bowl sambar".
+function tidy(text) {
+  const u = UNITS;
+  return String(text || '').toLowerCase()
+    .replace(/\b(?:i am|i'm|i’m|i will|i'll|i’ll)\s+(?:going to|gonna)?\s*(?:eat|eating|have|having)\b|\bfor (?:breakfast|lunch|dinner|snacks?)\b/g, ',')
+    .replace(/\b(\d+|one|two|three|four|five) and (?:a )?half\b/g, (_, n) => String((+n || WORDS[n]) + 0.5))
+    .replace(/\bhalf an?\b/g, '0.5')
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|half|quarter)\b/g, (w) => String(WORDS[w]))
+    .replace(new RegExp(`\\ban?\\s+(?=(?:${u})\\b)`, 'g'), '1 ')
+    .replace(/\b(?:then|also|plus)\b/g, ',')
+    // start a new item before a quantity, unless the quantity belongs to the food before it ("paneer 100 g")
+    .replace(new RegExp(`([a-z])\\s+(?=\\d+(?:\\.\\d+)?\\s*(?:(?:${u})\\s+(?:of\\s+)?)?(?!(?:and|with|x|${u})\\b)[a-z])`, 'g'), '$1, ');
+}
+
 // Turn free text into [{ n, q, p, f, k, unknown? }]
 export function parseFood(text) {
   const out = [];
-  for (let seg of String(text || '').toLowerCase().split(/[,;\n+&]|\band\b|\bwith\b/)) {
+  for (let seg of tidy(text).split(/[,;\n+&]|\band\b|\bwith\b/)) {
     seg = seg.trim(); if (!seg) continue;
     seg = seg.replace(/\b(\d+)\s*(?:no|nos)\b/g, '$1');
     seg = seg.replace(/^(half|quarter|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\b(?=\s+\S)/, (w) => String(WORDS[w]));
