@@ -442,7 +442,9 @@ function lockScroll() { if (lockY !== null) return; lockY = window.scrollY; cons
 function unlockScroll() { if (lockY === null) return; const y = lockY; lockY = null; const b = document.body.style; b.position = b.top = b.left = b.right = ''; window.scrollTo(0, y); }
 function openSheet(html, onMount) {
   closeSheet();
-  lockScroll();
+  // Pinning the body (lockScroll) while the keyboard is up leaves iPhone's bottom bar stranded mid-screen,
+  // so sheets that can open the keyboard only hide the page's overflow.
+  if (/<(input|textarea)/.test(html)) document.documentElement.classList.add('noscroll'); else lockScroll();
   document.body.classList.add('nonav');
   const d = document.createElement('div');
   d.className = 'scrim';
@@ -459,8 +461,11 @@ function showNav() {
   const done = () => {
     clearTimeout(t); clearTimeout(cap); vv?.removeEventListener('resize', wait);
     if (UI.sheet) return;
-    window.scrollTo(0, window.scrollY); // makes iOS re-place fixed bars
-    document.body.classList.remove('nonav');
+    // iPhone only re-places fixed bars after a real scroll, so make room, move 1px and move back
+    const y = window.scrollY, b = document.body;
+    b.style.minHeight = window.innerHeight + y + 2 + 'px';
+    window.scrollTo(0, y + 1);
+    requestAnimationFrame(() => { window.scrollTo(0, y); b.style.minHeight = ''; b.classList.remove('nonav'); });
   };
   const wait = () => { clearTimeout(t); t = setTimeout(done, 250); };
   vv?.addEventListener('resize', wait);
@@ -473,6 +478,7 @@ function closeSheet() {
   const typing = !!d?.querySelector('input, textarea');
   if (typing && f && d.contains(f)) f.blur();
   if (d) { d.remove(); UI.sheet = null; }
+  document.documentElement.classList.remove('noscroll');
   unlockScroll();
   if (typing) showNav(); else if (d) document.body.classList.remove('nonav');
 }
