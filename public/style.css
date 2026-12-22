@@ -411,7 +411,6 @@ html.noscroll, html.noscroll body { overflow: hidden; }
 .fdrow.plan .fdn { grid-column: 2; grid-row: 1; }
 .fdrow.plan .mcs { grid-column: 2 / -1; grid-row: 2; }
 .fdrow.plan .pdel { grid-column: 3; grid-row: 1; }
-.fdrow.plan.done .fdn b { text-decoration: line-through; color: var(--mu); }
 .ncard .ns em { font-style: normal; color: var(--fl); }
 .frow { display: flex; gap: 10px; margin-bottom: 12px; } .frow .btn { flex: 1; padding-left: 8px; padding-right: 8px; }
 .fhint { padding: 8px 14px; text-align: center; }
