@@ -443,6 +443,7 @@ function unlockScroll() { if (lockY === null) return; const y = lockY; lockY = n
 function openSheet(html, onMount) {
   closeSheet();
   lockScroll();
+  document.body.classList.add('nonav');
   const d = document.createElement('div');
   d.className = 'scrim';
   d.innerHTML = `<div class="sheet">${html}</div>`;
@@ -451,7 +452,30 @@ function openSheet(html, onMount) {
   UI.sheet = d;
   onMount && onMount(d.firstElementChild);
 }
-function closeSheet() { if (UI.sheet) { UI.sheet.remove(); UI.sheet = null; } unlockScroll(); }
+// The nav bar stays hidden until the phone keyboard has finished closing, so it doesn't ride down with it.
+function showNav() {
+  const vv = window.visualViewport;
+  let t, cap;
+  const done = () => {
+    clearTimeout(t); clearTimeout(cap); vv?.removeEventListener('resize', wait);
+    if (UI.sheet) return;
+    window.scrollTo(0, window.scrollY); // makes iOS re-place fixed bars
+    document.body.classList.remove('nonav');
+  };
+  const wait = () => { clearTimeout(t); t = setTimeout(done, 250); };
+  vv?.addEventListener('resize', wait);
+  cap = setTimeout(done, 800);
+  wait();
+}
+function closeSheet() {
+  const d = UI.sheet, f = document.activeElement;
+  // any sheet with a text box may have had the keyboard up (tapping ✕ moves focus before we get here)
+  const typing = !!d?.querySelector('input, textarea');
+  if (typing && f && d.contains(f)) f.blur();
+  if (d) { d.remove(); UI.sheet = null; }
+  unlockScroll();
+  if (typing) showNav(); else if (d) document.body.classList.remove('nonav');
+}
 function openFull(html) {
   document.querySelectorAll('.full').forEach((x) => x.remove());
   const d = document.createElement('div');
