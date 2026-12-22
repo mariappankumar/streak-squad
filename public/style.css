@@ -413,4 +413,14 @@ h1, h2, h3 { margin: 0; font-family: ui-rounded, "SF Pro Rounded", -apple-system
 .ncard .ns em { font-style: normal; color: var(--fl); }
 .frow { display: flex; gap: 10px; margin-bottom: 12px; } .frow .btn { flex: 1; padding-left: 8px; padding-right: 8px; }
 .fhint { padding: 8px 14px; text-align: center; }
-.fmic { font-size: 12.5px; text-align: center; }
+.capbox { border: 1px solid var(--line); background: var(--s2); border-radius: 14px; padding: 8px; }
+.capbox:focus-within { border-color: var(--ac); }
+.capbox input { width: 100%; background: none; border: 0; outline: 0; color: var(--tx); font: inherit; font-size: 16px; padding: 6px; }
+.caps { display: flex; flex-wrap: wrap; gap: 6px; } .caps:not(:empty) { margin-bottom: 6px; }
+.cap { display: inline-flex; align-items: center; background: var(--ac-d); border: 1px solid var(--ac-b); border-radius: 999px; }
+.cap button { background: none; border: 0; color: var(--tx); font: inherit; font-size: 14px; padding: 6px 4px 6px 12px; }
+.cap button + button { padding: 6px 12px 6px 6px; color: var(--mu); }
+.cap small { display: block; font-size: 11px; color: var(--mu); text-align: left; }
+.cap.unk { background: #f59e0b14; border-color: #f59e0b80; }
+.fhow, .flive { font-size: 12.5px; }
+#fd-foot, #fd-unk, #fd-sum { display: flex; flex-direction: column; gap: 8px; } #fd-unk:empty { display: none; }

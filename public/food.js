@@ -403,28 +403,70 @@ function findFood(name) {
 }
 const r1 = (x) => Math.round(x * 10) / 10;
 
-// Dictated text has no commas and often spells numbers out: "three idli one bowl sambar".
-function tidy(text) {
-  const u = UNITS;
-  return String(text || '').toLowerCase()
-    .replace(/\b(?:i am|i'm|i’m|i will|i'll|i’ll)\s+(?:going to|gonna)?\s*(?:eat|eating|have|having)\b|\bfor (?:breakfast|lunch|dinner|snacks?)\b/g, ',')
-    .replace(/\b(\d+|one|two|three|four|five) and (?:a )?half\b/g, (_, n) => String((+n || WORDS[n]) + 0.5))
-    .replace(/\bhalf an?\b/g, '0.5')
-    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|half|quarter)\b/g, (w) => String(WORDS[w]))
-    .replace(new RegExp(`\\ban?\\s+(?=(?:${u})\\b)`, 'g'), '1 ')
-    .replace(/\b(?:then|also|plus)\b/g, ',')
-    // start a new item before a quantity, unless the quantity belongs to the food before it ("paneer 100 g")
-    .replace(new RegExp(`([a-z])\\s+(?=\\d+(?:\\.\\d+)?\\s*(?:(?:${u})\\s+(?:of\\s+)?)?(?!(?:and|with|x|${u})\\b)[a-z])`, 'g'), '$1, ');
+// Split free text into items, in either order: "2 idli", "idli 2", "75 gram paneer", "paneer 75g".
+// Commas, new lines, "and", "with", or simply starting the next item all end the current one.
+const TOKEN = /(\b(?:i am|i'm|i’m|i will|i'll|i’ll)\s+(?:going to |gonna )?(?:eat|eating|have|having)\b|\bfor (?:breakfast|lunch|dinner|snacks?)\b|[,;\n+&]|\.(?!\d))|(\d+(?:\.\d+)?(?:\s*\/\s*\d+)?|\.\d+|[½¼¾])|([^\s\d,;+&.½¼¾]+)/gi;
+const SEP_WORDS = ['and', 'with', 'then', 'also', 'plus'];
+const UNIT_WORDS = UNITS.split('|');
+const FRAC = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
+
+export function splitItems(text) {
+  const src = String(text || '');
+  const toks = [...src.matchAll(TOKEN)].map((m) => ({ sep: !!m[1], num: m[2], word: m[3]?.toLowerCase(), i: m.index, end: m.index + m[0].length }));
+  const out = [];
+  let cur = null;
+  const flush = () => { if (cur) out.push(cur); cur = null; };
+  const item = (t) => (cur ||= { qty: '', unit: '', name: [], start: t.i, nameFirst: false });
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k], next = toks[k + 1];
+    if (t.sep) { flush(); continue; }
+    let num = t.num ? (FRAC[t.num] ?? t.num.replace(/\s/g, '')) : null;
+    if (num === null && t.word in WORDS) {
+      if (t.word !== 'a' && t.word !== 'an') num = WORDS[t.word];
+      else if (next && UNIT_WORDS.includes(next.word)) num = 1;
+    }
+    if (num !== null) {
+      if (cur?.qty !== '' && cur?.qty !== undefined && cur.name.length) flush();
+      const c = item(t);
+      c.nameFirst = c.name.length > 0;
+      c.qty = String(num);
+      if (next && (next.word === 'a' || next.word === 'an')) k++; // "half a cup"
+      continue;
+    }
+    const w = t.word;
+    if (w === 'and' && cur?.qty && toks.slice(k + 1, k + 3).some((x) => x.word === 'half')) { // "one and a half"
+      cur.qty = String(+cur.qty + 0.5);
+      k += next.word === 'half' ? 1 : 2;
+      continue;
+    }
+    // a separator word only counts once it is finished ("and " not the start of another word)
+    if (SEP_WORDS.includes(w) && t.end < src.length) { flush(); continue; }
+    if (w === 'x' || (w === 'of' && cur?.unit)) continue;
+    if (cur?.qty && !cur.unit && UNIT_WORDS.includes(w)) { cur.unit = w; continue; }
+    if (cur?.qty && cur.nameFirst) flush();
+    item(t).name.push(w);
+  }
+  flush();
+  return out.map((c) => ({ start: c.start, name: c.name.join(' '), qty: c.qty, text: [c.qty, c.unit, c.name.join(' ')].filter(Boolean).join(' ') }));
+}
+
+// Which items are finished while the user is still typing, and what stays in the box.
+export function takeFinished(text) {
+  const items = splitItems(text);
+  if (/([,;\n+&]|\b(and|with|then|also|plus)\s)\s*$/i.test(text)) return { done: items.map((x) => x.text), rest: '' };
+  if (items.length < 2) return { done: [], rest: text };
+  // "paneer 75 c" may still become "75 cup", so wait for the rest of the word
+  const tail = (text.match(/[a-z]+$/i)?.[0] || '').toLowerCase();
+  if (tail && UNIT_WORDS.some((u) => u.startsWith(tail)) && items.at(-1).name === tail) return { done: [], rest: text };
+  const last = items.at(-1);
+  return { done: items.slice(0, -1).map((x) => x.text), rest: text.slice(last.start) };
 }
 
 // Turn free text into [{ n, q, p, f, k, unknown? }]
 export function parseFood(text) {
   const out = [];
-  for (let seg of tidy(text).split(/[,;\n+&]|\band\b|\bwith\b/)) {
-    seg = seg.trim(); if (!seg) continue;
-    seg = seg.replace(/\b(\d+)\s*(?:no|nos)\b/g, '$1');
-    seg = seg.replace(/^(half|quarter|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\b(?=\s+\S)/, (w) => String(WORDS[w]));
-    seg = seg.replace(/\b(half|quarter)\s+(?=(?:cup|bowl|katori|glass|plate|tbsp|tsp|scoop|slice))/g, (w) => (WORDS[w.trim()] + ' '));
+  for (let { text: seg } of splitItems(text)) {
+    seg = seg.toLowerCase();
     let qty = 1, unit = '', name = seg;
     const m = seg.match(QTY);
     if (m) {
@@ -477,5 +519,5 @@ export function suggestFood(text) {
 export function applySuggestion(text, name) {
   const { head, seg } = tailOf(String(text || ''));
   const { lead, qty } = splitSeg(seg);
-  return head + lead + qty + name + ', ';
+  return head + lead + qty + name + (qty ? ', ' : ' ');
 }

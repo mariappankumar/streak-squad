@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { THEMES, themeOf, colorOf } from './themes.js';
-import { parseFood, suggestFood, applySuggestion } from './food.js';
+import { parseFood, suggestFood, applySuggestion, takeFinished } from './food.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -921,32 +921,58 @@ function foodHTML() {
     ${rows ? `<div class="flog">${rows}</div>` : '<div class="sub fhint">Plan your meals in the morning, then tick them off</div>'}`;
 }
 function openFoodEntry(mode = 'log') {
-  if (!UI.fd || UI.fd.mode !== mode) UI.fd = { mode, text: '', prev: null, busy: false };
-  openSheet(foodEntryHTML(), () => setTimeout(() => $('#fd-text')?.focus(), 60));
+  if (!UI.fd || UI.fd.mode !== mode) UI.fd = { mode, text: '', prev: [], busy: false };
+  openSheet(foodEntryHTML(), () => { drawEntry(); setTimeout(() => $('#fd-text')?.focus(), 60); });
 }
-function redrawEntry() { const sh = document.querySelector('.sheet'); if (UI.sheet && sh && sh.querySelector('.fnew')) sh.innerHTML = foodEntryHTML(); }
+// The box itself is never redrawn while typing, so the keyboard stays open.
 function foodEntryHTML() {
-  const st = UI.fd || (UI.fd = { mode: 'log', text: '', prev: null, busy: false });
-  const planning = st.mode === 'plan';
-  const prev = st.prev;
-  const pt = prev ? prev.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 }) : null;
-  const chips = (x) => `<span class="mc p">🥩 P ${r1(x.p)}g</span><span class="mc f">🥗 F ${r1(x.f)}g</span><span class="mc k">🔥 ${Math.round(x.k)}</span>`;
+  const st = UI.fd, planning = st.mode === 'plan';
   return `<div class="fhead"><h3>${planning ? '📝 Plan your day' : '🍽️ Add food'}</h3><button class="fx" data-fd="close" aria-label="Close">✕</button></div>
     <div class="fnew">
-      <textarea id="fd-text" class="in" rows="3" maxlength="300" placeholder="${planning ? 'What will you eat today? e.g. 3 idli for breakfast, 2 chapati and dal for lunch' : 'What did you just eat? e.g. 2 eggs, 1 banana'}">${esc(st.text)}</textarea>
-      <div class="sub fmic">🎤 To speak, tap the mic on your phone’s keyboard</div>
-    <div id="fd-sug" class="sug">${sugHTML(st.text)}</div>
-      <button class="btn block ${prev ? 'sec2' : ''}" data-fd="calc">Calculate</button>
-      ${prev ? `<div class="fdprev">${prev.length ? prev.map((x, i) => `<div class="fdrow pv ${x.unknown ? 'unk' : ''}"><div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small>${x.unknown ? '<small class="warn">Not found — enter numbers</small>' : ''}</div>
-          ${x.unknown ? `<div class="fdin"><input type="number" inputmode="decimal" data-fi="p|${i}" placeholder="protein g"><input type="number" inputmode="decimal" data-fi="f|${i}" placeholder="fibre g"><input type="number" inputmode="decimal" data-fi="k|${i}" placeholder="kcal"></div>` : `<div class="mcs">${chips(x)}</div>`}
-          <button class="pdel" data-fd="rm|${i}" aria-label="Remove">✕</button></div>`).join('') : '<div class="sub" style="padding:8px 0">Nothing recognised</div>'}
-        ${prev.length ? `<div class="fdtot"><span>Total</span><span class="mcs">${chips(pt)}</span></div><button class="btn block" data-fd="add" ${st.busy ? 'disabled' : ''}>${planning ? 'Add to plan' : 'Add to today'}</button>` : ''}</div>` : ''}
+      <div class="capbox"><div id="fd-caps" class="caps"></div>
+        <input id="fd-text" autocomplete="off" enterkeyhint="enter" placeholder="${planning ? 'What will you eat today? e.g. 3 idli' : 'What did you just eat? e.g. 2 eggs'}" value="${esc(st.text)}"></div>
+      <div class="sub fhow">Type “2 idli” or “idli 2”, then a comma or Enter</div>
+      <div id="fd-sug" class="sug">${sugHTML(st.text)}</div>
+      <div id="fd-foot"></div>
     </div>`;
 }
+const pendingItems = () => parseFood(UI.fd.text);
+function drawEntry() {
+  const box = $('#fd-caps'); if (!box) return;
+  box.innerHTML = UI.fd.prev.map((x, i) => `<span class="cap ${x.unknown ? 'unk' : ''}"><button type="button" data-fd="edit|${i}"><b>${esc(x.n)}</b> ${esc(x.q.replace(' ×', ''))}<small>${x.unknown ? 'not found' : `P ${r1(x.p)} · F ${r1(x.f)}`}</small></button><button type="button" data-fd="rm|${i}" aria-label="Remove ${esc(x.n)}">✕</button></span>`).join('');
+  drawFoot();
+  const unk = $('#fd-unk');
+  unk.innerHTML = UI.fd.prev.map((x, i) => (x.unknown ? `<div class="sub">${esc(x.n)}: not in the list, enter numbers</div><div class="fdin">${[['p', 'protein g'], ['f', 'fibre g'], ['k', 'kcal']].map(([k, ph]) => `<input type="number" inputmode="decimal" data-fi="${k}|${i}" placeholder="${ph}" value="${x[k] || ''}">`).join('')}</div>` : '')).join('');
+}
+function drawFoot() {
+  const foot = $('#fd-foot'); if (!foot) return;
+  if (!$('#fd-unk')) foot.innerHTML = '<div id="fd-unk"></div><div id="fd-sum"></div>';
+  const st = UI.fd, now = pendingItems(), all = [...st.prev, ...now];
+  const t = all.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 });
+  const live = now.map((x) => `${esc(x.n)} ${esc(x.q.replace(' ×', ''))}${x.unknown ? '' : ` · P ${r1(x.p)}g · F ${r1(x.f)}g`}`).join(', ');
+  $('#fd-sum').innerHTML = `${live ? `<div class="sub flive">Typing: ${live}</div>` : ''}${all.length ? `<div class="fdtot"><span>Total</span><span class="mcs"><span class="mc p">🥩 P ${r1(t.p)}g</span><span class="mc f">🥗 F ${r1(t.f)}g</span><span class="mc k">🔥 ${Math.round(t.k)}</span></span></div>
+    <button class="btn block" data-fd="add" ${st.busy ? 'disabled' : ''}>${st.mode === 'plan' ? 'Add to plan' : 'Add to today'}</button>` : ''}`;
+}
+function setFoodText(value) { UI.fd.text = value; const el = $('#fd-text'); if (el && el.value !== value) el.value = value; $('#fd-sug').innerHTML = sugHTML(value); }
+// turn finished items into capsules, keep the one still being typed in the box
+function foodTyped(value) {
+  const { done, rest } = takeFinished(value);
+  setFoodText(rest);
+  if (done.length) { UI.fd.prev.push(...done.flatMap(parseFood)); drawEntry(); } else drawFoot();
+}
+function commitFood() { UI.fd.prev.push(...pendingItems()); setFoodText(''); drawEntry(); }
 async function foodAct(spec) {
   const st = UI.fd, [a, arg] = spec.split('|');
   if (a === 'open') return openFoodEntry();
   if (a === 'plan') return openFoodEntry('plan');
+  if (a === 'close') return closeSheet();
+  if (a === 'rm') { st.prev.splice(+arg, 1); return drawEntry(); }
+  if (a === 'edit') {
+    const x = st.prev.splice(+arg, 1)[0];
+    if (st.text.trim()) commitFood();
+    setFoodText(`${x.q.replace(/ ×.*| pc$/, '')} ${x.n.toLowerCase()}`);
+    drawEntry(); return $('#fd-text').focus();
+  }
   if (a === 'ptog' || a === 'pdel') {
     // queued so quick taps are applied one after another
     return queue(async () => {
@@ -956,23 +982,26 @@ async function foodAct(spec) {
       if (r.ticked?.length) { toast('🎯 ' + r.ticked.join(' + ') + ' — ticked for you'); buzz(); }
     });
   }
-  if (a === 'close') return closeSheet();
-  if (a === 'calc') { st.text = $('#fd-text')?.value ?? st.text; st.prev = parseFood(st.text); if (!st.prev.length) toast('Type what you ate'); }
-  else if (a === 'rm') st.prev.splice(+arg, 1);
-  else if (a === 'add') {
-    st.busy = true; redrawEntry();
+  if (a === 'add') {
+    if (st.busy) return;
+    if (st.text.trim()) commitFood();
+    if (!st.prev.length) return toast('Type what you ate');
+    st.busy = true; drawFoot();
     try {
-      const r = await post({ action: st.mode === 'plan' ? 'plan.add' : 'food.add', items: st.prev });
-      st.text = ''; st.prev = null; closeSheet(); await refresh(true);
-      if (r.ticked?.length) { toast('🎯 ' + r.ticked.join(' + ') + ' — ticked for you'); buzz(); }
-    } catch (er) { toast(er.message); }
+      const ticked = [];
+      while (st.prev.length) { // the server takes 15 items at a time
+        const r = await post({ action: st.mode === 'plan' ? 'plan.add' : 'food.add', items: st.prev.slice(0, 15) });
+        st.prev.splice(0, 15); ticked.push(...(r.ticked || []));
+      }
+      closeSheet(); await refresh(true);
+      if (ticked.length) { toast('🎯 ' + ticked.join(' + ') + ' — ticked for you'); buzz(); }
+    } catch (er) { toast(er.message); drawEntry(); }
     st.busy = false;
   } else if (a === 'del') { try { await post({ action: 'food.del', id: arg }); await refresh(true); } catch (er) { toast(er.message); } }
   else if (a === 'w') {
     try { const r = await post({ action: 'food.weight', w: $('#fd-w')?.value }); await refresh(true); if (r.ticked?.length) toast('🎯 ' + r.ticked.join(' + ') + ' — ticked for you'); } catch (er) { toast(er.message); }
   }
-  render(); redrawEntry();
-  document.querySelectorAll('[data-fi]').forEach((el) => { const [k, i] = el.dataset.fi.split('|'); const v = st.prev?.[+i]?.[k]; el.value = v ? v : ''; });
+  render();
 }
 
 // ---------- forum ----------
@@ -1115,8 +1144,9 @@ function resizeForum(file) {
 }
 document.addEventListener('click', (e) => { if (e.target.closest('label[for="f-file"], label[for="p-photo"]')) { UI.picking = Date.now(); setTimeout(() => { if (Date.now() - UI.picking > 119000) UI.picking = 0; }, 120000); } }, true);
 document.addEventListener('input', (e) => { if (e.target.id === 'f-text') UI.draft.text = e.target.value; if (e.target.id === 'rp-text') UI.rtext = e.target.value;
-  if (e.target.id === 'fd-text' && UI.fd) { UI.fd.text = e.target.value; const sg = $('#fd-sug'); if (sg) sg.innerHTML = sugHTML(e.target.value); }
-  const fi = e.target.dataset?.fi; if (fi && UI.fd?.prev) { const [k, i] = fi.split('|'); UI.fd.prev[+i][k] = Math.max(0, +e.target.value || 0); } });
+  if (e.target.id === 'fd-text' && UI.fd) foodTyped(e.target.value);
+  const fi = e.target.dataset?.fi; if (fi && UI.fd?.prev) { const [k, i] = fi.split('|'); UI.fd.prev[+i][k] = Math.max(0, +e.target.value || 0); drawFoot(); } });
+document.addEventListener('keydown', (e) => { if (e.target.id === 'fd-text' && e.key === 'Enter') { e.preventDefault(); commitFood(); } });
 document.addEventListener('keydown', (e) => { if (e.target.id === 'rp-text' && e.key === 'Enter') { e.preventDefault(); sendReply(); } });
 document.addEventListener('change', async (e) => {
   if (e.target.id !== 'f-file') return;
@@ -1212,10 +1242,10 @@ refresh(true);
 window.addEventListener('error', (e) => toast('Something went wrong: ' + (e.message || 'unknown error')));
 window.addEventListener('unhandledrejection', (e) => toast('Something went wrong: ' + (e.reason?.message || 'unknown error')));
 
-document.addEventListener('mousedown', (e) => { if (e.target.closest('.sug button')) e.preventDefault(); });
+document.addEventListener('mousedown', (e) => { if (e.target.closest('.sug button, .caps button, #fd-foot button')) e.preventDefault(); });
 
 // the food entry lives in a bottom sheet, which the main click handler ignores
-function applySug(name) { const ta = $('#fd-text'); if (!ta) return; ta.value = applySuggestion(ta.value, name); UI.fd.text = ta.value; $('#fd-sug').innerHTML = sugHTML(ta.value); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+function applySug(name) { const ta = $('#fd-text'); if (!ta) return; foodTyped(applySuggestion(ta.value, name)); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.scrim [data-fd], .scrim [data-fs]');
   if (!b) return;
