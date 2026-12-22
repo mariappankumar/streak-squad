@@ -104,6 +104,9 @@ export function dayRoster(config, ymd, summary) {
   return { req, opt, info };
 }
 
+// habits that were actually due on an evaluated day (bonus ones excluded)
+const due = (r) => r.a - (r.x || 0);
+
 // Evaluate one day. files[memberId] = { done:{habitId:ts}, flags:{"target|habit":{..}}, pass:bool }
 export function evalDay(config, ymd, files, streaks = {}, summary = null) {
   const { req, opt, info } = dayRoster(config, ymd, summary);
@@ -143,7 +146,9 @@ export function evalDay(config, ymd, files, streaks = {}, summary = null) {
     }
     const dn = all.filter((h) => stands(h) && hById[h]?.kind === 'weekly');
     const ed = all.filter(stands); // every habit effectively done today (for 'kept every day')
-    res[m] = { a: a.length, d: d.length, e: eff.length, o: over.length, p: pass ? 1 : 0, pf: perfect ? 1 : 0, oc, pts, fw: 0, fl: 0, dn, ed, over };
+    // Optional habits (and quests) you did count towards progress. Untouched ones never count against you.
+    const x = pass ? 0 : opt[m].filter(stands).length + oc;
+    res[m] = { a: a.length + x, x, d: d.length, e: eff.length + x, o: over.length, p: pass ? 1 : 0, pf: perfect ? 1 : 0, oc, pts, fw: 0, fl: 0, dn, ed, over };
   }
   for (const k of Object.keys(flagsOn)) {
     const [t, h] = k.split('|');
@@ -156,7 +161,7 @@ export function evalDay(config, ymd, files, streaks = {}, summary = null) {
       else { res[f].pts += PTS.flagWon; res[f].fw++; }
     }
   }
-  const parts = ids.filter((m) => res[m].a > 0 && !res[m].p);
+  const parts = ids.filter((m) => due(res[m]) > 0 && !res[m].p);
   const sp = parts.length >= 2 && parts.every((m) => res[m].pf);
   if (sp) parts.forEach((m) => (res[m].pts += PTS.squad));
   return { res, sp, flagsOn, roster: req, opt, info, parts: parts.length };
@@ -184,7 +189,7 @@ export function weekEval(summary, memberId, joined, ymd, todayRes) {
     counted++;
     sumA += rec.a; sumE += rec.e;
     if (rec.pf) pf++;
-    else if (rec.a > 0) missed++;
+    else if (due(rec) > 0) missed++;
     const ed = new Set(rec.ed || []);
     kept = kept === null ? ed : new Set([...kept].filter((x) => ed.has(x)));
   }
@@ -211,7 +216,7 @@ export function closeDay(summary, config, ymd, files) {
     const give = (k) => { if (!b[k]) b[k] = ymd; };
     if (r.p) t.passes = Math.max(0, t.passes - 1);
     if (r.pf) { t.streak++; t.perfect++; t.best = Math.max(t.best, t.streak); }
-    else if (!r.p && r.a > 0) t.streak = 0;
+    else if (!r.p && due(r) > 0) t.streak = 0;
     t.fw += r.fw; t.busted += r.o; t.once += r.oc;
     if (isSunday) {
       const member = config.members.find((x) => x.id === m);
