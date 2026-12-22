@@ -400,3 +400,13 @@ h1, h2, h3 { margin: 0; font-family: ui-rounded, "SF Pro Rounded", -apple-system
 .tier { flex-direction: column; gap: 0; padding: 6px 2px; text-align: center; } .tier .e { font-size: 18px; } .tier b { font-size: 11px; }
 .card.pass { padding: 10px 14px; } .pass .tix { font-size: 22px; }
 .week .c { height: 28px; }
+
+/* food day plan */
+.fdrow.plan { grid-template-columns: auto 1fr auto; }
+.fdrow.plan .pchk { grid-column: 1; grid-row: 1 / span 2; width: 30px; height: 30px; border-radius: 9px; border: 2px solid var(--line); background: var(--s2); color: var(--on); font-weight: 900; }
+.fdrow.plan.done .pchk { background: var(--ac); border-color: var(--ac); }
+.fdrow.plan .fdn { grid-column: 2; grid-row: 1; }
+.fdrow.plan .mcs { grid-column: 2 / -1; grid-row: 2; }
+.fdrow.plan .pdel { grid-column: 3; grid-row: 1; }
+.fdrow.plan.done .fdn b { text-decoration: line-through; color: var(--mu); }
+.ncard .ns em { font-style: normal; color: var(--fl); }

@@ -893,35 +893,41 @@ function fbar(label, val, target) {
   const pct = target ? Math.min(100, Math.round((val / target) * 100)) : 0;
   return `<div class="fb ${target && val >= target ? 'ok' : ''}"><span>${label}</span><i><u style="width:${pct}%"></u></i><b>${r1(val)}${target ? '/' + target : ''}g</b></div>`;
 }
-function ncard(emoji, label, val, target, cls) {
+function ncard(emoji, label, val, target, cls, plan) {
   const done = target && val >= target, pct = target ? Math.min(100, Math.round((val / target) * 100)) : 0;
   return `<div class="ncard ${cls} ${done ? 'ok' : ''}"><div class="nh"><span>${emoji}</span>${label}</div>
     <div class="nv"><b>${r1(val)}</b><small>${target ? '/ ' + target + ' g' : 'g'}</small></div>
     <i class="nb"><u style="width:${pct}%"></u></i>
-    <div class="ns">${!target ? 'Set your weight' : done ? '✓ Goal reached' : r1(target - val) + ' g to go'}</div></div>`;
+    <div class="ns">${!target ? 'Set your weight' : done ? '✓ Goal reached' : r1(target - val) + ' g to go'}</div>
+    ${plan === null ? '' : `<div class="ns">Planned ${r1(plan)} g${target && plan < target ? ` · <em>${r1(target - plan)} g short</em>` : ''}</div>`}</div>`;
 }
 const sugHTML = (text) => suggestFood(text).map((n) => `<button type="button" data-fs="${esc(n)}">${esc(n)}</button>`).join('');
 function foodHTML() {
-  const st = UI.fd || (UI.fd = { text: '', prev: null, busy: false });
-  const t = foodTot(), w = S.food?.w, items = S.food?.items || [];
-  const prev = st.prev;
-  const pt = prev ? prev.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 }) : null;
+  const t = foodTot(), w = S.food?.w, items = S.food?.items || [], plan = S.food?.plan || [];
+  const pl = plan.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 });
+  const eaten = new Set(items.map((x) => x.plan).filter(Boolean));
   const chips = (x) => `<span class="mc p">🥩 P ${r1(x.p)}g</span><span class="mc f">🥗 F ${r1(x.f)}g</span><span class="mc k">🔥 ${Math.round(x.k)}</span>`;
-  return `<div class="ncards">${ncard('🥩', 'Protein', t.p, w || 0, 'p')}${ncard('🥗', 'Fibre', t.f, fibreTarget(), 'f')}</div><div class="fkcal2">${Math.round(t.k)} kcal today</div>
+  return `<div class="ncards">${ncard('🥩', 'Protein', t.p, w || 0, 'p', plan.length ? pl.p : null)}${ncard('🥗', 'Fibre', t.f, fibreTarget(), 'f', plan.length ? pl.f : null)}</div><div class="fkcal2">${Math.round(t.k)} kcal today${plan.length ? ` · ${Math.round(pl.k)} planned` : ''}</div>
     ${w ? '' : `<div class="fw"><input class="in" id="fd-w" type="number" inputmode="decimal" placeholder="Your weight (kg)"><button class="btn sm" data-fd="w">Save</button></div>`}
-    <button class="btn block fadd" data-fd="open">＋ Add food</button>
+    <div class="flab">📝 Today’s plan${plan.length ? ` · ${plan.filter((x) => eaten.has(x.id)).length}/${plan.length} done` : ''}</div>
+    <div class="flog">${plan.length ? plan.map((x) => { const done = eaten.has(x.id); return `<div class="fdrow plan ${done ? 'done' : ''}"><button class="pchk" data-fd="ptog|${x.id}" role="checkbox" aria-checked="${done}" aria-label="Ate ${esc(x.n)}">${done ? '✓' : ''}</button><div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small></div><div class="mcs">${chips(x)}</div>${done ? '' : `<button class="pdel" data-fd="pdel|${x.id}" aria-label="Remove from plan">✕</button>`}</div>`; }).join('') : '<div class="sub" style="padding:14px;text-align:center">Plan your meals in the morning, then tick them off</div>'}</div>
+    <button class="btn block fadd" data-fd="plan">📝 Plan food</button>
+    <button class="btn block fadd sec2" data-fd="open">＋ Add something not planned</button>
     <div class="flab">✅ Logged today${items.length ? ` · ${items.length}` : ''}</div>
     <div class="flog">${items.length ? [...items].reverse().map((x) => `<div class="fdrow"><div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small></div><div class="mcs">${chips(x)}</div><button class="pdel" data-fd="del|${x.id}" aria-label="Delete">✕</button></div>`).join('') : '<div class="sub" style="padding:14px;text-align:center">Nothing logged yet</div>'}</div>`;
 }
-function openFoodEntry() { openSheet(foodEntryHTML(), () => setTimeout(() => $('#fd-text')?.focus(), 60)); }
+function openFoodEntry(mode = 'log') {
+  if (!UI.fd || UI.fd.mode !== mode) UI.fd = { mode, text: '', prev: null, busy: false };
+  openSheet(foodEntryHTML(), () => setTimeout(() => $('#fd-text')?.focus(), 60));
+}
 function redrawEntry() { const sh = document.querySelector('.sheet'); if (UI.sheet && sh && sh.querySelector('.fnew')) sh.innerHTML = foodEntryHTML(); }
 function foodEntryHTML() {
-  const st = UI.fd || (UI.fd = { text: '', prev: null, busy: false });
-  const t = foodTot(), w = S.food?.w, items = S.food?.items || [];
+  const st = UI.fd || (UI.fd = { mode: 'log', text: '', prev: null, busy: false });
+  const planning = st.mode === 'plan';
   const prev = st.prev;
   const pt = prev ? prev.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 }) : null;
   const chips = (x) => `<span class="mc p">🥩 P ${r1(x.p)}g</span><span class="mc f">🥗 F ${r1(x.f)}g</span><span class="mc k">🔥 ${Math.round(x.k)}</span>`;
-  return `<div class="fhead"><h3>🍽️ Add food</h3><button class="fx" data-fd="close" aria-label="Close">✕</button></div>
+  return `<div class="fhead"><h3>${planning ? '📝 Plan your day' : '🍽️ Add food'}</h3><button class="fx" data-fd="close" aria-label="Close">✕</button></div>
     <div class="fnew">
       <textarea id="fd-text" class="in" rows="2" maxlength="300" placeholder="2 idli, 1 bowl sambar, 1 egg">${esc(st.text)}</textarea>
     <div id="fd-sug" class="sug">${sugHTML(st.text)}</div>
@@ -929,19 +935,29 @@ function foodEntryHTML() {
       ${prev ? `<div class="fdprev">${prev.length ? prev.map((x, i) => `<div class="fdrow pv ${x.unknown ? 'unk' : ''}"><div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small>${x.unknown ? '<small class="warn">Not found — enter numbers</small>' : ''}</div>
           ${x.unknown ? `<div class="fdin"><input type="number" inputmode="decimal" data-fi="p|${i}" placeholder="protein g"><input type="number" inputmode="decimal" data-fi="f|${i}" placeholder="fibre g"><input type="number" inputmode="decimal" data-fi="k|${i}" placeholder="kcal"></div>` : `<div class="mcs">${chips(x)}</div>`}
           <button class="pdel" data-fd="rm|${i}" aria-label="Remove">✕</button></div>`).join('') : '<div class="sub" style="padding:8px 0">Nothing recognised</div>'}
-        ${prev.length ? `<div class="fdtot"><span>Total</span><span class="mcs">${chips(pt)}</span></div><button class="btn block" data-fd="add" ${st.busy ? 'disabled' : ''}>Add to today</button>` : ''}</div>` : ''}
+        ${prev.length ? `<div class="fdtot"><span>Total</span><span class="mcs">${chips(pt)}</span></div><button class="btn block" data-fd="add" ${st.busy ? 'disabled' : ''}>${planning ? 'Add to plan' : 'Add to today'}</button>` : ''}</div>` : ''}
     </div>`;
 }
 async function foodAct(spec) {
   const st = UI.fd, [a, arg] = spec.split('|');
   if (a === 'open') return openFoodEntry();
+  if (a === 'plan') return openFoodEntry('plan');
+  if (a === 'ptog' || a === 'pdel') {
+    // queued so quick taps are applied one after another
+    return queue(async () => {
+      const on = !S.food.items.some((x) => x.plan === arg);
+      const r = await post(a === 'ptog' ? { action: 'plan.toggle', id: arg, on } : { action: 'plan.del', id: arg });
+      await refresh(true); render();
+      if (r.ticked?.length) { toast('🎯 ' + r.ticked.join(' + ') + ' — ticked for you'); buzz(); }
+    });
+  }
   if (a === 'close') return closeSheet();
   if (a === 'calc') { st.text = $('#fd-text')?.value ?? st.text; st.prev = parseFood(st.text); if (!st.prev.length) toast('Type what you ate'); }
   else if (a === 'rm') st.prev.splice(+arg, 1);
   else if (a === 'add') {
     st.busy = true; redrawEntry();
     try {
-      const r = await post({ action: 'food.add', items: st.prev });
+      const r = await post({ action: st.mode === 'plan' ? 'plan.add' : 'food.add', items: st.prev });
       st.text = ''; st.prev = null; closeSheet(); await refresh(true);
       if (r.ticked?.length) { toast('🎯 ' + r.ticked.join(' + ') + ' — ticked for you'); buzz(); }
     } catch (er) { toast(er.message); }
