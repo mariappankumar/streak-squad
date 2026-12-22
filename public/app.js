@@ -907,14 +907,18 @@ function foodHTML() {
   const pl = plan.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 });
   const eaten = new Set(items.map((x) => x.plan).filter(Boolean));
   const chips = (x) => `<span class="mc p">🥩 P ${r1(x.p)}g</span><span class="mc f">🥗 F ${r1(x.f)}g</span><span class="mc k">🔥 ${Math.round(x.k)}</span>`;
+  const row = (x, done, check, del) => `<div class="fdrow plan ${done ? 'done' : ''}">${check}<div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small></div><div class="mcs">${chips(x)}</div>${del}</div>`;
+  const xbtn = (act, label) => `<button class="pdel" data-fd="${act}" aria-label="${label}">✕</button>`;
+  // planned items first, then anything eaten that was not on the plan (already ticked, can be deleted)
+  const planIds = new Set(plan.map((x) => x.id));
+  const rows = plan.map((x) => { const done = eaten.has(x.id); return row(x, done, `<button class="pchk" data-fd="ptog|${x.id}" role="checkbox" aria-checked="${done}" aria-label="Ate ${esc(x.n)}">${done ? '✓' : ''}</button>`, done ? '' : xbtn('pdel|' + x.id, 'Remove from plan')); })
+    .concat(items.filter((x) => !planIds.has(x.plan)).map((x) => row(x, true, '<span class="pchk">✓</span>', xbtn('del|' + x.id, 'Delete'))))
+    .join('');
   return `<div class="ncards">${ncard('🥩', 'Protein', t.p, w || 0, 'p', plan.length ? pl.p : null)}${ncard('🥗', 'Fibre', t.f, fibreTarget(), 'f', plan.length ? pl.f : null)}</div><div class="fkcal2">${Math.round(t.k)} kcal today${plan.length ? ` · ${Math.round(pl.k)} planned` : ''}</div>
     ${w ? '' : `<div class="fw"><input class="in" id="fd-w" type="number" inputmode="decimal" placeholder="Your weight (kg)"><button class="btn sm" data-fd="w">Save</button></div>`}
     <div class="flab">📝 Today’s plan${plan.length ? ` · ${plan.filter((x) => eaten.has(x.id)).length}/${plan.length} done` : ''}</div>
-    <div class="flog">${plan.length ? plan.map((x) => { const done = eaten.has(x.id); return `<div class="fdrow plan ${done ? 'done' : ''}"><button class="pchk" data-fd="ptog|${x.id}" role="checkbox" aria-checked="${done}" aria-label="Ate ${esc(x.n)}">${done ? '✓' : ''}</button><div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small></div><div class="mcs">${chips(x)}</div>${done ? '' : `<button class="pdel" data-fd="pdel|${x.id}" aria-label="Remove from plan">✕</button>`}</div>`; }).join('') : '<div class="sub" style="padding:14px;text-align:center">Plan your meals in the morning, then tick them off</div>'}</div>
-    <button class="btn block fadd" data-fd="plan">📝 Plan food</button>
-    <button class="btn block fadd sec2" data-fd="open">＋ Add something not planned</button>
-    <div class="flab">✅ Logged today${items.length ? ` · ${items.length}` : ''}</div>
-    <div class="flog">${items.length ? [...items].reverse().map((x) => `<div class="fdrow"><div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small></div><div class="mcs">${chips(x)}</div><button class="pdel" data-fd="del|${x.id}" aria-label="Delete">✕</button></div>`).join('') : '<div class="sub" style="padding:14px;text-align:center">Nothing logged yet</div>'}</div>`;
+    <div class="frow"><button class="btn" data-fd="plan">📝 Plan food</button><button class="btn sec2" data-fd="open">＋ Add food</button></div>
+    ${rows ? `<div class="flog">${rows}</div>` : '<div class="sub fhint">Plan your meals in the morning, then tick them off</div>'}`;
 }
 function openFoodEntry(mode = 'log') {
   if (!UI.fd || UI.fd.mode !== mode) UI.fd = { mode, text: '', prev: null, busy: false };
