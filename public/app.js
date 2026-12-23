@@ -12,7 +12,7 @@ let S = null;            // signed-in state from the server
 let boot = null;         // pre-login info ({exists, squad})
 let offset = 0;          // server clock − local clock
 const Q0 = new URLSearchParams(location.search).get('tab') || 'today';
-const UI = { tab: Q0 === 'squad' ? 'today' : Q0, sub: Q0 === 'squad' ? 'squad' : 'me', ff: 'all', rp: null, rtext: '', rall: {}, fn: 60, rx: {}, picking: 0, posts: null, draft: { text: '', img: '', tag: '' }, busy: 0, open: {}, lb: 'week', sheet: null, push: null, wasPerfect: null, auth: 'login', flow: false };
+const UI = { tab: ['today', 'squad', 'forum', 'board', 'food'].includes(Q0) ? Q0 : 'today', back: 'today', ff: 'all', rp: null, rtext: '', rall: {}, fn: 60, rx: {}, picking: 0, posts: null, draft: { text: '', img: '', tag: '' }, busy: 0, open: {}, lb: 'week', sheet: null, push: null, wasPerfect: null, auth: 'login', flow: false };
 
 // ---------- plumbing ----------
 function toast(msg) {
@@ -99,16 +99,20 @@ function render() {
   if (!S) { renderAuth(app); return; }
   derive();
   const T0 = T();
+  // settings and habits are pages with a back button, not nav tabs
+  const inner = UI.tab === 'settings' || UI.tab === 'habits';
+  const title = { today: 'Today', squad: 'Squad watch', forum: 'Forum', board: 'Leaderboard', food: 'Food', settings: 'Settings', habits: 'Habits' }[UI.tab];
   const top = `
     <div class="top">
-      <div class="brand"><b>${esc(S.squad.name)}</b><span>${{ today: UI.sub === 'squad' ? 'Squad watch' : 'Today', forum: 'Forum', board: 'Leaderboard', food: 'Food', habits: 'Habits' }[UI.tab]}</span></div>
-      ${UI.tab === 'today' && UI.sub === 'squad' ? '<button class="ibtn" data-a="result" aria-label="Share today’s squad result">📸</button>' : ''}
-      <button class="ibtn" data-a="settings" aria-label="Settings">${avatarMini()}</button>
+      ${inner ? `<button class="ibtn" data-tab="${UI.tab === 'habits' ? 'settings' : UI.back}" aria-label="Back">‹</button>` : ''}
+      <div class="brand"><b>${esc(S.squad.name)}</b><span>${title}</span></div>
+      ${UI.tab === 'squad' ? '<button class="ibtn" data-a="result" aria-label="Share today’s squad result">📸</button>' : ''}
+      ${inner ? '' : `<button class="ibtn" data-a="settings" aria-label="Settings">${avatarMini()}</button>`}
     </div>`;
-  const body = { today: tabHome, forum: tabForum, board: tabBoard, food: foodHTML, habits: tabHabits }[UI.tab]();
+  const body = { today: tabToday, squad: tabSquad, forum: tabForum, board: tabBoard, food: foodHTML, settings: tabSettings, habits: tabHabits }[UI.tab]();
   const unread = forumUnread();
   const nav = `<nav class="nav"><div>
-    ${[['today', T0.e, 'Today', 0], ['forum', '💬', 'Forum', unread], ['board', '🏆', 'Board', 0], ['food', '🍽️', 'Food', 0], ['habits', '📋', 'Habits', 0]].map(([k, e, t, n]) => `<button data-tab="${k}" class="${UI.tab === k ? 'on' : ''}"><span>${e}</span>${t}${n ? `<i class="dot">${n > 9 ? '9+' : n}</i>` : ''}</button>`).join('')}
+    ${[['today', T0.e, 'Today', 0], ['squad', '👀', 'Squad', 0], ['forum', '💬', 'Forum', unread], ['board', '🏆', 'Board', 0], ['food', '🍽️', 'Food', 0]].map(([k, e, t, n]) => `<button data-tab="${k}" class="${UI.tab === k ? 'on' : ''}"><span>${e}</span>${t}${n ? `<i class="dot">${n > 9 ? '9+' : n}</i>` : ''}</button>`).join('')}
   </div></nav>`;
   const y = window.scrollY;
   const html = `<div class="wrap">${top}${body}</div>${UI.tab === 'habits' ? '<button class="fab" data-a="newhabit">＋ New habit</button>' : ''}${nav}`;
@@ -630,57 +634,59 @@ function tour() {
 }
 
 // ---------- settings ----------
-function settingsSheet() {
+function tabSettings() {
   const me = mem(S.me);
-  const pushState = UI.push === null ? 'checking…' : UI.push ? 'On for this device ✅' : 'Off';
+  const pushState = UI.push === null ? 'Checking…' : UI.push ? 'On for this device ✅' : 'Off';
   const others = S.members.filter((m) => m.id !== me.id);
-  openSheet(`<div class="persona" style="margin-bottom:12px">${avatar(me)}<div><b>${esc(me.name)}</b><small>@${esc(me.username)} · ${esc(themeOf(me).n)}${me.admin ? ' · 👑 admin' : ''}</small></div></div>
-    <div class="row" style="margin-bottom:16px"><button class="btn sm grow" id="s-persona">🎨 Edit persona</button><button class="btn sec2 sm" id="s-tour">❓ How it works</button></div>
-    <div class="fld"><label>Reminders</label>
-      <div class="sub" style="margin-bottom:8px">${pushState}</div>
-      <div class="row">${UI.push ? '<button class="btn sec2 sm" id="s-test">Send test</button><button class="btn sec2 sm" id="s-off">Turn off</button>' : '<button class="btn sm" id="s-on">Turn on reminders</button>'}</div>
-</div>
-    <div class="fld"><label>Invite a friend</label><button class="btn sec2 sm" id="s-inv">Share the link</button></div>
-    <div class="fld"><label>Change password</label><div class="row"><input class="in" id="s-old" type="password" placeholder="Current" autocomplete="current-password"><input class="in" id="s-new" type="password" placeholder="New (6+)" autocomplete="new-password"></div><button class="btn sec2 sm" id="s-pw" style="margin-top:8px">Update password</button></div>
-    ${me.admin ? `<div class="fld"><label>👑 Admin: squad</label><div class="row"><input class="in" id="s-sq" maxlength="30" value="${esc(S.squad.name)}"><button class="btn sec2 sm" id="s-sqsave">Rename</button></div>
-      <div class="row" style="margin-top:10px"><span class="sub grow">${S.squad.locked ? '🔒 Sign-ups are closed' : '🔓 Anyone with the link can sign up'}</span><button class="btn sec2 sm" id="s-lock">${S.squad.locked ? 'Open sign-ups' : 'Close sign-ups'}</button></div>
-</div>` : ''}
-    ${me.admin && others.length ? `<div class="fld"><label>👑 Admin: reset a friend’s password</label><div class="pick">${others.map((o) => `<button data-reset="${o.id}">${esc(o.name)}</button>`).join('')}</div></div>
-    <div class="fld"><label>👑 Admin: set a friend’s photo</label><div class="pick">${others.map((o) => `<label class="btn sec2 sm" for="s-ph-${o.id}">📷 ${esc(o.name)}</label><input id="s-ph-${o.id}" class="vh" type="file" accept="image/*" data-photo="${o.id}">`).join('')}</div></div>
-    <div class="fld"><label>👑 Admin: remove a member</label><div class="pick">${others.map((o) => `<button data-remove="${o.id}">✕ ${esc(o.name)} <span class="sub">@${esc(o.username)}</span></button>`).join('')}</div></div>` : ''}
-    <div class="err" id="s-err"></div>
-    <button class="btn sec2 block" id="s-out">Log out</button>`, (el) => {
-    el.onchange = async (e) => {
-      const id = e.target.dataset?.photo, file = e.target.files?.[0];
-      if (!id || !file) return;
-      try {
-        await post({ action: 'admin.photo', memberId: id, photo: await resizePhoto(file) });
-        closeSheet(); await refresh(true); toast('Photo set for ' + mem(id).name);
-      } catch (er) { toast(er.message || 'Couldn’t read that photo'); }
-    };
-    el.onclick = (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.id === 's-persona') { closeSheet(); personaScreen({ first: false }); }
-      else if (b.id === 's-tour') { closeSheet(); tour(); }
-      else if (b.id === 's-out') signOut();
-      else if (b.id === 's-on') enablePush().then(() => { closeSheet(); settingsSheet(); });
-      else if (b.id === 's-off') disablePush().then(() => { closeSheet(); settingsSheet(); });
-      else if (b.id === 's-test') post({ action: 'push.test' }).then((r) => toast(r.push ? 'Test sent' : 'Push is not configured on the server'));
-      else if (b.id === 's-inv') shareText(`Join our squad "${S.squad.name}" on Streak Squad 🔥 — we keep each other honest on our habits. Open the link and sign up:`);
-      else if (b.id === 's-sqsave') post({ action: 'squad.update', name: $('#s-sq', el).value }).then(async () => { closeSheet(); await refresh(true); toast('Renamed'); }).catch((er) => { $('#s-err', el).textContent = er.message; });
-      else if (b.id === 's-lock') post({ action: 'squad.update', locked: !S.squad.locked }).then(async () => { closeSheet(); await refresh(true); toast(S.squad.locked ? 'Sign-ups closed 🔒' : 'Sign-ups open 🔓'); }).catch((er) => { $('#s-err', el).textContent = er.message; });
-      else if (b.id === 's-pw') post({ action: 'pw.change', old: $('#s-old', el).value, password: $('#s-new', el).value }).then(() => { closeSheet(); toast('Password updated'); }).catch((er) => { $('#s-err', el).textContent = er.message; });
-      else if (b.dataset.remove) {
-        const o = mem(b.dataset.remove);
-        if (confirm(`Remove ${o.name} (@${o.username}) from the squad? Their account is deleted and this can't be undone.`)) post({ action: 'admin.remove', memberId: o.id }).then(async () => { closeSheet(); await refresh(true); toast(o.name + ' removed'); }).catch((er) => { $('#s-err', el).textContent = er.message; });
-      }
-      else if (b.dataset.reset) {
-        const o = mem(b.dataset.reset);
-        if (confirm(`Reset ${o.name}'s password? They’ll be logged out everywhere.`)) post({ action: 'admin.reset', memberId: o.id }).then((r) => { closeSheet(); openSheet(`<h3>Temporary password</h3><p class="sub">Send this to ${esc(o.name)}. They can log in with username <b>@${esc(o.username)}</b> and change it in Settings.</p><div class="big" style="text-align:center;letter-spacing:.08em;margin:14px 0">${esc(r.temp)}</div><button class="btn block" id="t-ok">Done</button>`, (x) => { $('#t-ok', x).onclick = closeSheet; }); }).catch((er) => { $('#s-err', el).textContent = er.message; });
-      }
-    };
-  });
+  const mine = S.habits.filter((h) => !h.archived && (h.scope === 'squad' || h.owner === me.id)).length;
+  const card = (title, body, k) => `<div class="card sett" data-k="set-${k}">${title ? `<h4>${title}</h4>` : ''}${body}</div>`;
+  let h = card('', `<div class="persona">${avatar(me)}<div><b>${esc(me.name)}</b><small>@${esc(me.username)} · ${esc(themeOf(me).n)}${me.admin ? ' · 👑 admin' : ''}</small></div></div>
+    <div class="row"><button class="btn sm grow" id="s-persona">🎨 Edit persona</button><button class="btn sec2 sm" id="s-tour">❓ How it works</button></div>`, 'me');
+  h += `<button class="card sett navrow" data-k="set-habits" data-tab="habits"><span class="em">📋</span><span class="grow"><b>Habits</b><small>${mine} squad and personal habits</small></span><span class="go">›</span></button>`;
+  h += card('🔔 Reminders', `<div class="sub">${pushState}</div><div class="row">${UI.push ? '<button class="btn sec2 sm" id="s-test">Send test</button><button class="btn sec2 sm" id="s-off">Turn off</button>' : '<button class="btn sm" id="s-on">Turn on reminders</button>'}</div>`, 'push');
+  h += card('🤝 Invite a friend', '<div class="row"><button class="btn sec2 sm" id="s-inv">Share the link</button></div>', 'inv');
+  h += card('🔑 Change password', '<input class="in" id="s-old" type="password" placeholder="Current password" autocomplete="current-password"><input class="in" id="s-new" type="password" placeholder="New password (6+)" autocomplete="new-password"><div class="row"><button class="btn sec2 sm" id="s-pw">Update password</button></div>', 'pw');
+  if (me.admin) {
+    h += card('👑 Squad', `<div class="row"><input class="in" id="s-sq" maxlength="30" value="${esc(S.squad.name)}"><button class="btn sec2 sm" id="s-sqsave">Rename</button></div>
+      <div class="row"><span class="sub grow">${S.squad.locked ? '🔒 Sign-ups are closed' : '🔓 Anyone with the link can sign up'}</span><button class="btn sec2 sm" id="s-lock">${S.squad.locked ? 'Open sign-ups' : 'Close sign-ups'}</button></div>`, 'sq');
+    if (others.length) h += card('👑 Members', others.map((o) => `<div class="memrow">${avatar(o, 'sm')}<span class="grow"><b>${esc(o.name)}</b><small>@${esc(o.username)}</small></span></div>
+      <div class="row memacts"><label class="btn sec2 sm" for="s-ph-${o.id}">📷 Photo</label><input id="s-ph-${o.id}" class="vh" type="file" accept="image/*" data-photo="${o.id}"><button class="btn sec2 sm" data-reset="${o.id}">Reset password</button><button class="btn sec2 sm danger" data-remove="${o.id}">Remove</button></div>`).join(''), 'mem');
+  }
+  return h + '<button class="btn sec2 block" data-k="set-out" id="s-out">Log out</button>';
 }
+function settingsAct(b) {
+  const err = (er) => toast(er.message);
+  const done = (msg) => async () => { await refresh(true); toast(msg()); };
+  if (b.id === 's-persona') personaScreen({ first: false });
+  else if (b.id === 's-tour') tour();
+  else if (b.id === 's-out') signOut();
+  else if (b.id === 's-on') enablePush().then(render).catch(err);
+  else if (b.id === 's-off') disablePush().then(render).catch(err);
+  else if (b.id === 's-test') post({ action: 'push.test' }).then((r) => toast(r.push ? 'Test sent' : 'Push is not configured on the server')).catch(err);
+  else if (b.id === 's-inv') shareText(`Join our squad "${S.squad.name}" on Streak Squad 🔥 — we keep each other honest on our habits. Open the link and sign up:`);
+  else if (b.id === 's-sqsave') post({ action: 'squad.update', name: $('#s-sq').value }).then(done(() => 'Renamed')).catch(err);
+  else if (b.id === 's-lock') post({ action: 'squad.update', locked: !S.squad.locked }).then(done(() => (S.squad.locked ? 'Sign-ups closed 🔒' : 'Sign-ups open 🔓'))).catch(err);
+  else if (b.id === 's-pw') post({ action: 'pw.change', old: $('#s-old').value, password: $('#s-new').value }).then(() => { $('#s-old').value = $('#s-new').value = ''; toast('Password updated'); }).catch(err);
+  else if (b.dataset.remove) {
+    const o = mem(b.dataset.remove);
+    if (confirm(`Remove ${o.name} (@${o.username}) from the squad? Their account is deleted and this can't be undone.`)) post({ action: 'admin.remove', memberId: o.id }).then(done(() => o.name + ' removed')).catch(err);
+  } else if (b.dataset.reset) {
+    const o = mem(b.dataset.reset);
+    if (confirm(`Reset ${o.name}'s password? They’ll be logged out everywhere.`)) post({ action: 'admin.reset', memberId: o.id }).then((r) => openSheet(`<h3>Temporary password</h3><p class="sub">Send this to ${esc(o.name)}. They can log in with username <b>@${esc(o.username)}</b> and change it in Settings.</p><div class="big" style="text-align:center;letter-spacing:.08em;margin:14px 0">${esc(r.temp)}</div><button class="btn block" id="t-ok">Done</button>`, (x) => { $('#t-ok', x).onclick = closeSheet; })).catch(err);
+  }
+}
+document.addEventListener('click', (e) => {
+  const b = UI.tab === 'settings' && !e.target.closest('.scrim, .full, .nav, .top') && e.target.closest('#app button');
+  if (b && !b.dataset.tab) settingsAct(b);
+});
+document.addEventListener('change', async (e) => {
+  const id = e.target.dataset?.photo, file = e.target.files?.[0];
+  if (!id || !file) return;
+  try {
+    await post({ action: 'admin.photo', memberId: id, photo: await resizePhoto(file) });
+    e.target.value = ''; await refresh(true); toast('Photo set for ' + mem(id).name);
+  } catch (er) { toast(er.message || 'Couldn’t read that photo'); }
+});
 
 // ---------- notifications ----------
 const b64u8 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map((c) => c.charCodeAt(0))); };
@@ -922,10 +928,6 @@ function awardSheet(toId) {
 }
 
 // ---------- home (Today | Squad) ----------
-function tabHome() {
-  const seg = `<div class="subtabs"><button data-sub="me" class="${UI.sub === 'me' ? 'on' : ''}">${T().e} Today</button><button data-sub="squad" class="${UI.sub === 'squad' ? 'on' : ''}">👀 Squad</button></div>`;
-  return seg + (UI.sub === 'squad' ? tabSquad() : tabToday());
-}
 
 // ---------- food log ----------
 const foodTot = () => (S.food?.items || []).reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 });
@@ -1270,17 +1272,16 @@ async function submitPost() {
 
 // ---------- events ----------
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-tab],[data-toggle],[data-a],[data-open],[data-cheer],[data-nudge],[data-edit],[data-lb],[data-auth],[data-showpw],[data-sel],[data-sub],[data-react],[data-del],[data-img],[data-ff],[data-tag],[data-rp],[data-fd],[data-rall],[data-rdel],[data-who],[data-rxadd],[data-rxwho],[data-badge],[data-award]');
+  const t = e.target.closest('[data-tab],[data-toggle],[data-a],[data-open],[data-cheer],[data-nudge],[data-edit],[data-lb],[data-auth],[data-showpw],[data-sel],[data-react],[data-del],[data-img],[data-ff],[data-tag],[data-rp],[data-fd],[data-rall],[data-rdel],[data-who],[data-rxadd],[data-rxwho],[data-badge],[data-award]');
   if (!t || e.target.closest('.scrim') || e.target.closest('.full')) return;
   const d = t.dataset;
   if (d.auth) { UI.auth = d.auth; render(); }
   else if (d.showpw !== undefined) { const i = t.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; t.textContent = i.type === 'password' ? 'Show' : 'Hide'; }
   else if (d.tab) {
-    if (d.tab === 'squad') { UI.tab = 'today'; UI.sub = 'squad'; } else UI.tab = d.tab;
+    UI.tab = d.tab;
     history.replaceState(null, '', '/'); render(); scrollTo(0, 0);
     if (UI.tab === 'forum') { markForumSeen(); loadForum(); }
   }
-  else if (d.sub) { UI.sub = d.sub; render(); scrollTo(0, 0); }
   else if (d.fd) foodAct(d.fd);
   else if (d.rp) { UI.rp = d.rp; UI.rtext = ''; render(); document.getElementById('rp-text')?.focus(); }
   else if (d.rall) { UI.rall[d.rall] = true; render(); }
@@ -1315,7 +1316,7 @@ document.addEventListener('click', (e) => {
   else if (d.a === 'f-more') { UI.fn = Math.min(300, UI.fn + 60); loadForum(); }
   else if (d.a === 'f-rmimg') { UI.draft.img = ''; render(); }
   else if (d.a === 'help') tour();
-  else if (d.a === 'settings') { pushStatus().then(settingsSheet); }
+  else if (d.a === 'settings') { UI.back = UI.tab; UI.tab = 'settings'; render(); scrollTo(0, 0); pushStatus().then(render); }
   else if (d.a === 'newhabit') habitSheet();
   else if (d.a === 'pass-on') { if (confirm('Use a rest pass today? Today is excused and your streak stays safe.')) post({ action: 'pass', on: true }).then(() => refresh(true)).catch((er) => toast(er.message)); }
   else if (d.a === 'pass-off') post({ action: 'pass', on: false }).then(() => refresh(true)).catch((er) => toast(er.message));

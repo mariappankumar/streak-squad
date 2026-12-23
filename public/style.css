@@ -450,3 +450,9 @@ html.noscroll, html.noscroll body { overflow: hidden; }
 .bto { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font-size: 14px; }
 .bwhy { margin: 10px 0 0; font-style: italic; color: var(--mu); }
 .bcard .reacts { justify-content: center; margin-top: 12px; } .bcard .rxnames { text-align: center; }
+/* settings page */
+.card.sett { display: flex; flex-direction: column; gap: 10px; } .sett h4 { margin: 0; font-size: 15px; font-weight: 800; }
+.sett .persona { display: flex; align-items: center; gap: 12px; text-align: left; margin: 0; padding: 0; background: none; border: 0; } .sett .persona small, .sett small { display: block; color: var(--mu); font-size: 13px; }
+.card.sett.navrow { flex-direction: row; align-items: center; width: 100%; text-align: left; color: inherit; font: inherit; } .navrow .em { font-size: 24px; } .navrow .go { font-size: 24px; color: var(--mu); }
+.sett .row .in { flex: 1; min-width: 0; }
+.memrow { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; } .memacts { flex-wrap: wrap; gap: 8px; } .btn.danger { color: var(--rd); }
