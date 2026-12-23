@@ -1126,11 +1126,16 @@ function tabForum() {
     const who = me ? 'You' : esc(m.name);
     if (!isPost(p)) {
       const dm = canDel && p.kind !== 'tick' ? `<button class="pdel" data-del="${p.id}" aria-label="Delete">✕</button>` : '';
-      if (p.kind === 'perfect') {
+      if (p.kind === 'award') {
+        // a badge gets its own big card: the medal in the badge's colour, who gave it to whom, and why
+        const to = mem(p.to) || { name: 'a teammate', emoji: '👤' }, why = (S.awards || []).find((x) => x.id === p.bid)?.m;
+        h += `<div class="card bcard" data-k="${p.id}" style="--bc:${esc(p.c)}">${dm}<div class="bk">🏅 Badge awarded · ${ago(p.ts)}</div>
+          <button class="medal" data-badge="cus:${p.bid}" aria-label="Open the ${esc(p.t)} badge">${esc(p.e)}</button><div class="bname">${esc(p.t)}</div>
+          <div class="bto">${face(to, 'sm')}<span><b>${p.to === S.me ? 'You' : esc(to.name)}</b> got this from ${me ? 'you' : esc(m.name)}</span></div>${why ? `<p class="bwhy">“${esc(why)}”</p>` : ''}${rxRow(p, true)}</div>`;
+      } else if (p.kind === 'perfect') {
         h += `<div class="card gold" data-k="${p.id}"><div class="ph">${face(m)}<span class="tt"><b>${who} finished everything today! 💯</b><span class="sub" style="display:block">${p.n ? `All ${p.n} habits done · ` : ''}${ago(p.ts)}</span></span></div>${rxRow(p, false)}${replyBlock(p)}</div>`;
       } else {
-        const line = p.kind === 'award' ? `awarded <b>${esc(mem(p.to)?.name || 'a teammate')}</b> a badge <button class="coin" data-badge="cus:${p.bid}" style="--bc:${p.c}">${esc(p.e)}</button> <b>${esc(p.t)}</b>`
-          : p.kind === 'tick' ? `did <b>${esc(p.e)} ${esc(p.t)}</b>${p.sq ? '' : ' <span class="own">own habit</span>'}`
+        const line = p.kind === 'tick' ? `did <b>${esc(p.e)} ${esc(p.t)}</b>${p.sq ? '' : ' <span class="own">own habit</span>'}`
           : p.kind === 'pass' ? 'is taking a <b>😴 rest day</b> — streak safe'
           : p.kind === 'habit' ? `added a new habit: <b>${esc(p.e)} ${esc(p.t)}</b> ${p.hk === 'weekly' ? `(${p.perWeek}×/week)` : p.hk === 'once' ? '(one-time quest)' : '(daily)'}`
           : '';
