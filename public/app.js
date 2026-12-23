@@ -923,13 +923,12 @@ function fbar(label, val, target) {
   const pct = target ? Math.min(100, Math.round((val / target) * 100)) : 0;
   return `<div class="fb ${target && val >= target ? 'ok' : ''}"><span>${label}</span><i><u style="width:${pct}%"></u></i><b>${r1(val)}${target ? '/' + target : ''}g</b></div>`;
 }
-function ncard(emoji, label, val, target, cls, plan) {
+function ncard(emoji, label, val, target, cls) {
   const done = target && val >= target, pct = target ? Math.min(100, Math.round((val / target) * 100)) : 0;
   return `<div class="ncard ${cls} ${done ? 'ok' : ''}"><div class="nh"><span>${emoji}</span>${label}</div>
     <div class="nv"><b>${r1(val)}</b><small>${target ? '/ ' + target + ' g' : 'g'}</small></div>
     <i class="nb"><u style="width:${pct}%"></u></i>
-    <div class="ns">${!target ? 'Set your weight' : done ? '✓ Goal reached' : r1(target - val) + ' g to go'}</div>
-    ${plan === null ? '' : `<div class="ns">Planned ${r1(plan)} g${target && plan < target ? ` · <em>${r1(target - plan)} g short</em>` : ''}</div>`}</div>`;
+    <div class="ns">${!target ? 'Set your weight' : done ? '✓ Goal reached' : r1(target - val) + ' g to go'}</div></div>`;
 }
 const sugHTML = (text) => suggestFood(text).map((n) => `<button type="button" data-fs="${esc(n)}">${esc(n)}</button>`).join('');
 function foodHTML() {
@@ -944,7 +943,7 @@ function foodHTML() {
   const rows = plan.map((x) => { const done = eaten.has(x.id); return row(x, done, `<button class="pchk" data-fd="ptog|${x.id}" role="checkbox" aria-checked="${done}" aria-label="Ate ${esc(x.n)}">${done ? '✓' : ''}</button>`, done ? '' : xbtn('pdel|' + x.id, 'Remove from plan')); })
     .concat(items.filter((x) => !planIds.has(x.plan)).map((x) => row(x, true, '<span class="pchk">✓</span>', xbtn('del|' + x.id, 'Delete'))))
     .join('');
-  return `<div class="ncards">${ncard('🥩', 'Protein', t.p, w || 0, 'p', plan.length ? pl.p : null)}${ncard('🥗', 'Fibre', t.f, fibreTarget(), 'f', plan.length ? pl.f : null)}</div><div class="fkcal2">${Math.round(t.k)} kcal today${plan.length ? ` · ${Math.round(pl.k)} planned` : ''}</div>
+  return `<div class="ncards">${ncard('🥩', 'Protein', t.p, w || 0, 'p')}${ncard('🥗', 'Fibre', t.f, fibreTarget(), 'f')}</div><div class="fkcal2">${Math.round(t.k)} kcal today${plan.length ? ` · ${Math.round(pl.k)} planned` : ''}</div>
     ${w ? '' : `<div class="fw"><input class="in" id="fd-w" type="number" inputmode="decimal" placeholder="Your weight (kg)"><button class="btn sm" data-fd="w">Save</button></div>`}
     <div class="flab">📝 Today’s plan${plan.length ? ` · ${plan.filter((x) => eaten.has(x.id)).length}/${plan.length} done` : ''}</div>
     <div class="frow"><button class="btn" data-fd="plan">📝 Plan day</button><button class="btn sec2" data-fd="open">＋ Add food</button></div>
