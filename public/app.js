@@ -1131,7 +1131,7 @@ function tabForum() {
           : p.kind === 'pass' ? 'is taking a <b>😴 rest day</b> — streak safe'
           : p.kind === 'habit' ? `added a new habit: <b>${esc(p.e)} ${esc(p.t)}</b> ${p.hk === 'weekly' ? `(${p.perWeek}×/week)` : p.hk === 'once' ? '(one-time quest)' : '(daily)'}`
           : '';
-        h += `<div class="ev ${p.kind}" data-k="${p.id}"><span class="evav" style="--c:${colorOf(m)}">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(m.emoji)}</span><div class="evb"><div class="evl"><b>${who}</b> ${line}<span class="sub"> · ${ago(p.ts)}</span></div>${rxRow(p, true)}</div>${dm}</div>`;
+        h += `<div class="card ev ${p.kind}" data-k="${p.id}"><span class="evav" style="--c:${colorOf(m)}">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(m.emoji)}</span><div class="evb"><div class="evl"><b>${who}</b> ${line}<span class="sub"> · ${ago(p.ts)}</span></div>${rxRow(p, true)}</div>${dm}</div>`;
       }
       continue;
     }
