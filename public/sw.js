@@ -1,4 +1,4 @@
-const CACHE = 'ss-v55';
+const CACHE = 'ss-v56';
 const SHELL = ['/', '/style.css', '/app.js', '/logic.js', '/themes.js', '/food.js', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -6,7 +6,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== 'ss-link').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
@@ -34,8 +34,13 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || '/';
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
-    for (const c of cs) if ('focus' in c) { c.navigate && c.navigate(url).catch(() => {}); return c.focus(); }
+  // An open app is told where to go. The link is also saved for the app to pick up on start,
+  // because iPhone often ignores the address when a notification opens a closed app.
+  e.waitUntil((async () => {
+    const saved = await caches.open('ss-link');
+    await saved.put('/_link', new Response(JSON.stringify({ url, at: Date.now() })));
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of cs) if ('focus' in c) { c.postMessage({ open: url }); return c.focus(); }
     return self.clients.openWindow(url);
-  }));
+  })());
 });

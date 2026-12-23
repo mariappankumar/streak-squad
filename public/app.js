@@ -53,6 +53,7 @@ async function refresh(force) {
   }
   render();
   if (S && UI.tab === 'forum') loadForum();
+  if (S) goToPost();
   if (S && !mem(S.me).tut && !UI.flow) firstRun();
 }
 
@@ -1357,6 +1358,48 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 setInterval(() => { if (!document.hidden && S) refresh(); }, 60000);
 
+// ---------- links from notifications ----------
+let wanted = new URLSearchParams(location.search).get('post'); // the post to jump to
+let jumping = false;
+async function goToPost() {
+  if (!wanted || jumping || !S || UI.flow) return;
+  const id = wanted; jumping = true;
+  try {
+    closeSheet();
+    UI.tab = 'forum'; UI.ff = 'all'; UI.rall[id] = true;
+    history.replaceState(null, '', '/');
+    await loadForum();
+    if (UI.posts && !UI.posts.some((p) => p.id === id) && UI.fn < 300) { UI.fn = 300; await loadForum(); } // an older one
+    render();
+    const find = () => document.querySelector(`#app [data-k="${CSS.escape(id)}"]`);
+    const el = find();
+    if (!el) { if (UI.posts?.length) { wanted = null; toast('That post is gone'); } return; }
+    wanted = null; markForumSeen();
+    const show = () => find()?.scrollIntoView({ block: 'start' });
+    show(); setTimeout(show, 500); // again once photos above have taken their space
+    el.classList.add('found'); setTimeout(() => find()?.classList.remove('found'), 2600);
+  } finally { jumping = false; }
+}
+function openLink(url) {
+  const q = new URL(url, location.origin).searchParams, tab = q.get('tab') || 'today';
+  if (['today', 'squad', 'forum', 'board', 'food'].includes(tab)) UI.tab = tab;
+  wanted = q.get('post');
+  if (wanted) return goToPost();
+  closeSheet(); if (S) { render(); scrollTo(0, 0); if (UI.tab === 'forum') loadForum(); }
+}
+// a link the service worker saved when a notification was tapped (ignored after 5 minutes)
+async function takeSavedLink() {
+  try {
+    const c = await caches.open('ss-link'), r = await c.match('/_link');
+    if (!r) return;
+    await c.delete('/_link');
+    const { url, at } = await r.json();
+    if (Date.now() - at < 5 * 60000) openLink(url);
+  } catch {}
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.open) { caches.delete('ss-link'); openLink(e.data.open); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) takeSavedLink(); });
+takeSavedLink();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 refresh(true);
 

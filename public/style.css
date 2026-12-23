@@ -456,3 +456,6 @@ html.noscroll, html.noscroll body { overflow: hidden; }
 .card.sett.navrow { flex-direction: row; align-items: center; width: 100%; text-align: left; color: inherit; font: inherit; } .navrow .em { font-size: 24px; } .navrow .go { font-size: 24px; color: var(--mu); }
 .sett .row .in { flex: 1; min-width: 0; }
 .memrow { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; } .memacts { flex-wrap: wrap; gap: 8px; } .btn.danger { color: var(--rd); }
+/* the post a notification opened */
+#app [data-k] { scroll-margin-top: calc(var(--top) + 14px); }
+#app .card.found { outline: 2px solid var(--ac); outline-offset: 2px; }
