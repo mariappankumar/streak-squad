@@ -1,5 +1,5 @@
 import * as L from './logic.js';
-import { THEMES, themeOf, colorOf } from './themes.js';
+import { THEMES, themeOf, colorOf as ownColor } from './themes.js';
 import { parseFood, suggestFood, applySuggestion, takeFinished } from './food.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -75,6 +75,21 @@ function derive() {
   V = { cfg, ev, streaks };
 }
 const avatar = (m, cls = '') => `<div class="av ${cls}" style="--c:${colorOf(m)}">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(m.emoji)}</div>`;
+// Everyone needs their own colour on the progress bars and charts. In join order each person keeps their
+// colour unless it looks like one already taken, and then gets the first free one.
+const PALETTE = ['#4cc9f0', '#ff7a1a', '#ff5fa2', '#a66bff', '#ffd84d', '#2ee6c5', '#ff3b4e', '#b7f542', '#6ea8ff', '#ffffff', '#c08457', '#8fa3b8'];
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const alike = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])) < 80;
+function colorOf(member) {
+  const taken = [];
+  for (const m of S?.members || []) {
+    let c = ownColor(m);
+    if (taken.some((t) => alike(t, c))) c = PALETTE.find((x) => !taken.some((t) => alike(t, x))) || c;
+    if (m.id === member?.id) return c;
+    taken.push(c);
+  }
+  return ownColor(member);
+}
 // forum faces: the photo alone, or initials ("Mani Kumar" → MK, "Aravind" → AR)
 const initials = (name) => { const w = String(name || '?').trim().split(/\s+/); return Array.from(w.length > 1 ? Array.from(w[0])[0] + Array.from(w[1])[0] : w[0]).slice(0, 2).join('').toUpperCase(); };
 const face = (m, cls = '') => `<span class="face ${cls}">${m.photo ? `<img src="${esc(m.photo)}" alt="${esc(m.name)}">` : esc(initials(m.name))}</span>`;
