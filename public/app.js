@@ -1088,7 +1088,10 @@ function reactWho(pid) {
   const p = UI.posts.find((x) => x.id === pid); if (!p) return;
   const names = (e) => Object.entries(p.r).filter(([k]) => k.startsWith(e + '|')).sort((a, b) => b[1] - a[1])
     .map(([k, n]) => { const id = k.split('|')[1]; return `${id === S.me ? 'You' : esc(mem(id)?.name || 'Someone')}${n > 1 ? ` <small>×${n}</small>` : ''}`; }).join(', ');
-  openSheet(`<h3>Who reacted</h3>${rxUsed(p).sort((a, b) => rxTotal(p, b) - rxTotal(p, a)).map((e) => `<div class="rxwho"><span>${esc(e)}</span><div>${names(e)}</div></div>`).join('')}<button class="btn sec2 block" id="rx-x" style="margin-top:12px">Close</button>`, (x) => { $('#rx-x', x).onclick = closeSheet; });
+  openSheet(`<h3>Who reacted</h3>${rxUsed(p).sort((a, b) => rxTotal(p, b) - rxTotal(p, a)).map((e) => `<div class="rxwho"><span>${esc(e)}</span><div>${names(e)}</div>${p.r[e + '|' + S.me] ? `<button data-un="${esc(e)}">Remove mine</button>` : ''}</div>`).join('')}<button class="btn sec2 block" id="rx-x" style="margin-top:12px">Close</button>`, (x) => {
+    $('#rx-x', x).onclick = closeSheet;
+    x.querySelectorAll('[data-un]').forEach((b) => (b.onclick = () => { closeSheet(); hideUndo(); unreact(pid, b.dataset.un); if (rxUsed(p).length) reactWho(pid); }));
+  });
 }
 const replyBlock = (p) => {
   const rs = p.re || [], open = UI.rp === p.id, all = UI.rall[p.id], shown = all ? rs : rs.slice(-3), me = mem(S.me);
@@ -1151,14 +1154,48 @@ function tabForum() {
   return h + (UI.posts.length >= UI.fn ? '<button class="btn sec2 block" data-a="f-more" style="margin-top:6px">Show older</button>' : '');
 }
 const rxPend = {};
+// sends and take-backs go to the server one after another, so an undo can't overtake its tap
+let rxChain = Promise.resolve();
+let undo = null;
+function showUndo(pid, emoji) {
+  let bar = $('#undo');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'undo'; document.body.appendChild(bar); }
+  const same = undo && undo.pid === pid && undo.emoji === emoji;
+  if (undo) clearTimeout(undo.t);
+  undo = { pid, emoji, n: same ? undo.n + 1 : 1 };
+  bar.innerHTML = `<span>You reacted ${esc(emoji)}${undo.n > 1 ? ' ×' + undo.n : ''}</span><button type="button">Undo</button>`;
+  bar.querySelector('button').onclick = () => { const u = undo; hideUndo(); unreact(u.pid, u.emoji, u.n); };
+  bar.classList.add('on');
+  undo.t = setTimeout(hideUndo, 5000);
+}
+function hideUndo() { if (undo) clearTimeout(undo.t); undo = null; $('#undo')?.classList.remove('on'); }
+// take back n of my taps, or all of them when n is left out
+function unreact(pid, emoji, n) {
+  const p = UI.posts.find((x) => x.id === pid); if (!p) return;
+  const k = emoji + '|' + S.me, mine = p.r[k] || 0, take = Math.min(n || mine, mine);
+  if (!take) return;
+  const r = { ...p.r, [k]: mine - take }; if (!r[k]) delete r[k]; p.r = r;
+  // taps not sent yet are simply dropped
+  const key = pid + '|' + emoji, unsent = Math.min(rxPend[key] || 0, take);
+  if (unsent) { rxPend[key] -= unsent; if (!rxPend[key]) delete rxPend[key]; UI.busy = Math.max(0, UI.busy - unsent); }
+  render();
+  if (take === unsent) return;
+  UI.busy++;
+  rxChain = rxChain.then(async () => {
+    try { await post({ action: 'forum.unreact', postId: pid, emoji, ...(n ? { n: take - unsent } : {}) }); } catch (e) { toast(e.message); }
+    UI.busy = Math.max(0, UI.busy - 1);
+    if (UI.busy === 0) { await loadForum(); render(); }
+  });
+}
 function reactTap(pid, emoji) {
   const p = UI.posts.find((x) => x.id === pid); if (!p) return;
+  showUndo(pid, emoji);
   const k = emoji + '|' + S.me; p.r = { ...p.r, [k]: (p.r[k] || 0) + 1 };
   buzz(8);
   const key = pid + '|' + emoji;
   rxPend[key] = (rxPend[key] || 0) + 1;
   UI.busy++;
-  clearTimeout(rxPend.t); rxPend.t = setTimeout(flushReacts, 700);
+  clearTimeout(rxPend.t); rxPend.t = setTimeout(() => (rxChain = rxChain.then(flushReacts)), 700);
   const btn = document.querySelector(`[data-react="${CSS.escape(key)}"]`);
   if (!btn || !document.querySelector(`[data-rxwho="${CSS.escape(pid)}"]`)) return render(); // new emoji, or first reaction
   if (btn) { const c = btn.querySelector('b'); const n = p.r[k] ? Object.entries(p.r).filter(([kk]) => kk.startsWith(emoji + '|')).reduce((a, [, v]) => a + v, 0) : 0; if (c) c.textContent = n; else btn.insertAdjacentHTML('beforeend', `<b>${n}</b>`); btn.classList.add('on', 'pop'); setTimeout(() => btn.classList.remove('pop'), 120); }
