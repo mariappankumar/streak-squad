@@ -646,9 +646,18 @@ function settingsSheet() {
       <div class="row" style="margin-top:10px"><span class="sub grow">${S.squad.locked ? '🔒 Sign-ups are closed' : '🔓 Anyone with the link can sign up'}</span><button class="btn sec2 sm" id="s-lock">${S.squad.locked ? 'Open sign-ups' : 'Close sign-ups'}</button></div>
 </div>` : ''}
     ${me.admin && others.length ? `<div class="fld"><label>👑 Admin: reset a friend’s password</label><div class="pick">${others.map((o) => `<button data-reset="${o.id}">${esc(o.name)}</button>`).join('')}</div></div>
+    <div class="fld"><label>👑 Admin: set a friend’s photo</label><div class="pick">${others.map((o) => `<label class="btn sec2 sm" for="s-ph-${o.id}">📷 ${esc(o.name)}</label><input id="s-ph-${o.id}" class="vh" type="file" accept="image/*" data-photo="${o.id}">`).join('')}</div></div>
     <div class="fld"><label>👑 Admin: remove a member</label><div class="pick">${others.map((o) => `<button data-remove="${o.id}">✕ ${esc(o.name)} <span class="sub">@${esc(o.username)}</span></button>`).join('')}</div></div>` : ''}
     <div class="err" id="s-err"></div>
     <button class="btn sec2 block" id="s-out">Log out</button>`, (el) => {
+    el.onchange = async (e) => {
+      const id = e.target.dataset?.photo, file = e.target.files?.[0];
+      if (!id || !file) return;
+      try {
+        await post({ action: 'admin.photo', memberId: id, photo: await resizePhoto(file) });
+        closeSheet(); await refresh(true); toast('Photo set for ' + mem(id).name);
+      } catch (er) { toast(er.message || 'Couldn’t read that photo'); }
+    };
     el.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.id === 's-persona') { closeSheet(); personaScreen({ first: false }); }
