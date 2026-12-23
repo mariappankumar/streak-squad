@@ -1066,13 +1066,30 @@ const ART = {
   fun: `<svg viewBox="0 0 120 120"><circle cx="60" cy="62" r="44" ${W}/><circle cx="44" cy="52" r="6" fill="#92400e"/><circle cx="76" cy="52" r="6" fill="#92400e"/><path d="M36 70c4 22 44 22 48 0z" fill="#92400e"/><path d="M44 80c8 8 24 8 32 0" fill="#f87171"/><path ${WS} stroke-width="4" d="M104 10l4 10M14 14l8 8M110 52l10 2"/><circle cx="12" cy="50" r="4" ${W}/><circle cx="106" cy="100" r="4" ${W}/></svg>`,
 };
 const TAGS = [['win', '🏆', 'Win'], ['gym', '💪', 'Workout'], ['meal', '🥗', 'Meal'], ['vibe', '🔥', 'Motivation'], ['ask', '🙋', 'Ask'], ['fun', '😂', 'Fun']];
+const rxTotal = (p, e) => Object.entries(p.r).filter(([k]) => k.startsWith(e + '|')).reduce((a, [, v]) => a + v, 0);
+const rxUsed = (p) => [...new Set(Object.keys(p.r).map((k) => k.split('|')[0]))];
 const rxRow = (p, compact) => {
   const mine = (e) => p.r[e + '|' + S.me] || 0;
-  const tot = (e) => Object.entries(p.r).filter(([k]) => k.startsWith(e + '|')).reduce((a, [, v]) => a + v, 0);
-  const open = !compact || UI.rx[p.id];
-  const show = open ? REACTS : REACTS.filter((e, i) => i === 0 || tot(e) > 0);
-  return `<div class="reacts ${compact ? 'sm' : ''}">${show.map((e) => `<button class="rx ${mine(e) ? 'on' : ''}" data-react="${p.id}|${e}"><span>${e}</span>${tot(e) ? `<b>${tot(e)}</b>` : ''}</button>`).join('')}${compact && !open ? `<button class="rx more" data-rxmore="${p.id}" aria-label="More reactions">＋</button>` : ''}</div>`;
+  const custom = rxUsed(p).filter((e) => !REACTS.includes(e));
+  const show = [...(compact ? REACTS.filter((e, i) => i === 0 || rxTotal(p, e) > 0) : REACTS), ...custom];
+  return `<div class="reacts ${compact ? 'sm' : ''}">${show.map((e) => `<button class="rx ${mine(e) ? 'on' : ''}" data-react="${p.id}|${esc(e)}"><span>${esc(e)}</span>${rxTotal(p, e) ? `<b>${rxTotal(p, e)}</b>` : ''}</button>`).join('')}<button class="rx more" data-rxadd="${p.id}" aria-label="Add another reaction">＋</button>${rxUsed(p).length ? `<button class="rx more" data-rxwho="${p.id}">Who?</button>` : ''}</div>`;
 };
+const MORE_REACTS = ['👍', '🙌', '🎉', '😍', '🤩', '😮', '😢', '😅', '🤣', '😎', '🤯', '🥳', '💯', '🚀', '⭐', '🏆', '🥇', '🙏', '👀', '🤝', '🥗', '🏋️', '🏃', '😴'];
+const oneEmoji = (e) => e.length <= 16 && [...new Intl.Segmenter().segment(e)].length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(e);
+function reactPicker(pid) {
+  openSheet(`<h3>Add a reaction</h3><div class="rxgrid">${[...REACTS, ...MORE_REACTS].map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>
+    <div class="rxown"><input class="in" id="rx-own" maxlength="16" placeholder="Or type any emoji"><button class="btn sm" id="rx-add">Add</button></div>`, (x) => {
+    const pick = (e) => { closeSheet(); reactTap(pid, e); };
+    x.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => pick(b.dataset.e)));
+    $('#rx-add', x).onclick = () => { const e = $('#rx-own', x).value.trim(); if (oneEmoji(e)) pick(e); else toast('Type one emoji'); };
+  });
+}
+function reactWho(pid) {
+  const p = UI.posts.find((x) => x.id === pid); if (!p) return;
+  const names = (e) => Object.entries(p.r).filter(([k]) => k.startsWith(e + '|')).sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => { const id = k.split('|')[1]; return `${id === S.me ? 'You' : esc(mem(id)?.name || 'Someone')}${n > 1 ? ` <small>×${n}</small>` : ''}`; }).join(', ');
+  openSheet(`<h3>Who reacted</h3>${rxUsed(p).sort((a, b) => rxTotal(p, b) - rxTotal(p, a)).map((e) => `<div class="rxwho"><span>${esc(e)}</span><div>${names(e)}</div></div>`).join('')}<button class="btn sec2 block" id="rx-x" style="margin-top:12px">Close</button>`, (x) => { $('#rx-x', x).onclick = closeSheet; });
+}
 const replyBlock = (p) => {
   const rs = p.re || [], open = UI.rp === p.id, all = UI.rall[p.id], shown = all ? rs : rs.slice(-3), me = mem(S.me);
   const line = (r) => { const m = mem(r.by) || { name: 'Someone', emoji: '👤' }; return `<div class="rp" data-k="${r.id}"><span class="evav" style="--c:${colorOf(m)}">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(m.emoji)}</span><div class="rpb"><b>${r.by === S.me ? 'You' : esc(m.name)}</b> ${esc(r.text)}<span class="sub"> · ${ago(r.ts)}</span></div>${r.by === S.me || me.admin ? `<button class="pdel" data-rdel="${p.id}|${r.id}" aria-label="Delete reply">✕</button>` : ''}</div>`; };
@@ -1143,6 +1160,7 @@ function reactTap(pid, emoji) {
   UI.busy++;
   clearTimeout(rxPend.t); rxPend.t = setTimeout(flushReacts, 700);
   const btn = document.querySelector(`[data-react="${CSS.escape(key)}"]`);
+  if (!btn || !document.querySelector(`[data-rxwho="${CSS.escape(pid)}"]`)) return render(); // new emoji, or first reaction
   if (btn) { const c = btn.querySelector('b'); const n = p.r[k] ? Object.entries(p.r).filter(([kk]) => kk.startsWith(emoji + '|')).reduce((a, [, v]) => a + v, 0) : 0; if (c) c.textContent = n; else btn.insertAdjacentHTML('beforeend', `<b>${n}</b>`); btn.classList.add('on', 'pop'); setTimeout(() => btn.classList.remove('pop'), 120); }
 }
 async function flushReacts() {
@@ -1196,7 +1214,7 @@ async function submitPost() {
 
 // ---------- events ----------
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-tab],[data-toggle],[data-a],[data-open],[data-cheer],[data-nudge],[data-edit],[data-lb],[data-auth],[data-showpw],[data-sel],[data-sub],[data-react],[data-del],[data-img],[data-ff],[data-tag],[data-rp],[data-fd],[data-rall],[data-rdel],[data-who],[data-rxmore],[data-badge],[data-award]');
+  const t = e.target.closest('[data-tab],[data-toggle],[data-a],[data-open],[data-cheer],[data-nudge],[data-edit],[data-lb],[data-auth],[data-showpw],[data-sel],[data-sub],[data-react],[data-del],[data-img],[data-ff],[data-tag],[data-rp],[data-fd],[data-rall],[data-rdel],[data-who],[data-rxadd],[data-rxwho],[data-badge],[data-award]');
   if (!t || e.target.closest('.scrim') || e.target.closest('.full')) return;
   const d = t.dataset;
   if (d.auth) { UI.auth = d.auth; render(); }
@@ -1216,7 +1234,8 @@ document.addEventListener('click', (e) => {
   else if (d.award) awardSheet(d.award);
   else if (d.who) { const w = UI.draft.who || (UI.draft.who = []), i = w.indexOf(d.who); if (i < 0) w.push(d.who); else w.splice(i, 1); render(); }
   else if (d.tag) { UI.draft.tag = UI.draft.tag === d.tag ? '' : d.tag; render(); }
-  else if (d.rxmore) { UI.rx[d.rxmore] = true; render(); }
+  else if (d.rxadd) reactPicker(d.rxadd);
+  else if (d.rxwho) reactWho(d.rxwho);
   else if (d.react) { const [pid, em] = d.react.split('|'); reactTap(pid, em); }
   else if (d.img) { openSheet(`<img src="/api/img?id=${esc(d.img)}" style="width:100%;border-radius:14px;display:block"><button class="btn sec2 block" id="i-x" style="margin-top:12px">Close</button>`, (x) => { $('#i-x', x).onclick = closeSheet; }); }
   else if (d.del) { if (confirm('Delete this post?')) post({ action: 'forum.delete', postId: d.del }).then(() => { UI.posts = UI.posts.filter((x) => x.id !== d.del); render(); }).catch((er) => toast(er.message)); }

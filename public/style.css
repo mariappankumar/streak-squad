@@ -427,3 +427,8 @@ html.noscroll, html.noscroll body { overflow: hidden; }
 /* food entry: fixed height, so the box stays put while suggestions and capsules change */
 .sheet.tall { height: 92vh; height: 92dvh; max-height: 92dvh; animation: fade .15s; }
 #fd-foot, #fd-unk, #fd-sum { display: flex; flex-direction: column; gap: 8px; } #fd-unk:empty { display: none; }
+/* reactions: picker and who-reacted */
+.reacts { flex-wrap: wrap; }
+.rxgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; } .rxgrid button { font-size: 26px; padding: 8px 0; background: var(--s2); border: 1px solid var(--line); border-radius: 12px; }
+.rxown { display: flex; gap: 8px; margin-top: 12px; } .rxown .in { flex: 1; min-width: 0; }
+.rxwho { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); } .rxwho > span { font-size: 24px; } .rxwho small { color: var(--mu); }
