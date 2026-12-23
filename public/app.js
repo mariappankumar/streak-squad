@@ -1068,11 +1068,13 @@ const ART = {
 const TAGS = [['win', '🏆', 'Win'], ['gym', '💪', 'Workout'], ['meal', '🥗', 'Meal'], ['vibe', '🔥', 'Motivation'], ['ask', '🙋', 'Ask'], ['fun', '😂', 'Fun']];
 const rxTotal = (p, e) => Object.entries(p.r).filter(([k]) => k.startsWith(e + '|')).reduce((a, [, v]) => a + v, 0);
 const rxUsed = (p) => [...new Set(Object.keys(p.r).map((k) => k.split('|')[0]))];
+// everyone who reacted, me first
+const rxNames = (p) => [...new Set(Object.keys(p.r).map((k) => k.split('|')[1]))].sort((a, b) => (b === S.me) - (a === S.me)).map((id) => (id === S.me ? 'You' : mem(id)?.name || 'Someone')).join(', ');
 const rxRow = (p, compact) => {
   const mine = (e) => p.r[e + '|' + S.me] || 0;
   const custom = rxUsed(p).filter((e) => !REACTS.includes(e));
   const show = [...(compact ? REACTS.filter((e, i) => i === 0 || rxTotal(p, e) > 0) : REACTS), ...custom];
-  return `<div class="reacts ${compact ? 'sm' : ''}">${show.map((e) => `<button class="rx ${mine(e) ? 'on' : ''}" data-react="${p.id}|${esc(e)}"><span>${esc(e)}</span>${rxTotal(p, e) ? `<b>${rxTotal(p, e)}</b>` : ''}</button>`).join('')}<button class="rx more" data-rxadd="${p.id}" aria-label="Add another reaction">＋</button>${rxUsed(p).length ? `<button class="rx more" data-rxwho="${p.id}">Who?</button>` : ''}</div>`;
+  return `<div class="reacts ${compact ? 'sm' : ''}">${show.map((e) => `<button class="rx ${mine(e) ? 'on' : ''}" data-react="${p.id}|${esc(e)}"><span>${esc(e)}</span>${rxTotal(p, e) ? `<b>${rxTotal(p, e)}</b>` : ''}</button>`).join('')}<button class="rx more" data-rxadd="${p.id}" aria-label="Add another reaction">＋</button>${rxUsed(p).length ? `<button class="rxnames" data-rxwho="${p.id}" aria-label="See who reacted with what">${esc(rxNames(p))}</button>` : ''}</div>`;
 };
 const MORE_REACTS = ['👍', '🙌', '🎉', '😍', '🤩', '😮', '😢', '😅', '🤣', '😎', '🤯', '🥳', '💯', '🚀', '⭐', '🏆', '🥇', '🙏', '👀', '🤝', '🥗', '🏋️', '🏃', '😴'];
 const oneEmoji = (e) => e.length <= 16 && [...new Intl.Segmenter().segment(e)].length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(e);
@@ -1198,6 +1200,7 @@ function reactTap(pid, emoji) {
   clearTimeout(rxPend.t); rxPend.t = setTimeout(() => (rxChain = rxChain.then(flushReacts)), 700);
   const btn = document.querySelector(`[data-react="${CSS.escape(key)}"]`);
   if (!btn || !document.querySelector(`[data-rxwho="${CSS.escape(pid)}"]`)) return render(); // new emoji, or first reaction
+  document.querySelector(`[data-rxwho="${CSS.escape(pid)}"]`).textContent = rxNames(p);
   if (btn) { const c = btn.querySelector('b'); const n = p.r[k] ? Object.entries(p.r).filter(([kk]) => kk.startsWith(emoji + '|')).reduce((a, [, v]) => a + v, 0) : 0; if (c) c.textContent = n; else btn.insertAdjacentHTML('beforeend', `<b>${n}</b>`); btn.classList.add('on', 'pop'); setTimeout(() => btn.classList.remove('pop'), 120); }
 }
 async function flushReacts() {

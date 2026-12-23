@@ -435,3 +435,5 @@ html.noscroll, html.noscroll body { overflow: hidden; }
 .rxwho > div { flex: 1; min-width: 0; } .rxwho button { background: var(--s2); border: 1px solid var(--line); color: var(--rd); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 650; }
 #undo { position: fixed; left: 50%; bottom: calc(96px + var(--bot)); transform: translateX(-50%); display: none; align-items: center; gap: 14px; background: #f4f6f8; color: #0a0c0f; padding: 8px 8px 8px 16px; border-radius: 14px; font-weight: 650; font-size: 14px; white-space: nowrap; z-index: 15; }
 #undo.on { display: flex; } #undo button { background: #0a0c0f; color: #fff; border: 0; border-radius: 10px; padding: 7px 14px; font-weight: 750; }
+.rxnames { flex-basis: 100%; text-align: left; background: none; border: 0; padding: 4px 2px 0; color: var(--mu); font: inherit; font-size: 13px; font-weight: 650; }
+.gold .rxnames, .tagcard .rxnames { color: #fffc; }
