@@ -75,6 +75,9 @@ function derive() {
   V = { cfg, ev, streaks };
 }
 const avatar = (m, cls = '') => `<div class="av ${cls}" style="--c:${colorOf(m)}">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(m.emoji)}</div>`;
+// forum faces: the photo alone, or initials ("Mani Kumar" → MK, "Aravind" → AR)
+const initials = (name) => { const w = String(name || '?').trim().split(/\s+/); return Array.from(w.length > 1 ? Array.from(w[0])[0] + Array.from(w[1])[0] : w[0]).slice(0, 2).join('').toUpperCase(); };
+const face = (m, cls = '') => `<span class="face ${cls}">${m.photo ? `<img src="${esc(m.photo)}" alt="${esc(m.name)}">` : esc(initials(m.name))}</span>`;
 const nowMs = () => Date.now() + offset;
 const hourNow = () => +new Intl.DateTimeFormat('en-GB', { timeZone: S.squad.tz, hour: '2-digit', hourCycle: 'h23' }).format(nowMs());
 const totXp = (id) => Math.max(0, (S.summary.tot[id]?.xp || 0) + (V.ev.res[id]?.pts || 0));
@@ -1096,7 +1099,7 @@ function reactWho(pid) {
 }
 const replyBlock = (p) => {
   const rs = p.re || [], open = UI.rp === p.id, all = UI.rall[p.id], shown = all ? rs : rs.slice(-3), me = mem(S.me);
-  const line = (r) => { const m = mem(r.by) || { name: 'Someone', emoji: '👤' }; return `<div class="rp" data-k="${r.id}"><span class="evav" style="--c:${colorOf(m)}">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(m.emoji)}</span><div class="rpb"><b>${r.by === S.me ? 'You' : esc(m.name)}</b> ${esc(r.text)}<span class="sub"> · ${ago(r.ts)}</span></div>${r.by === S.me || me.admin ? `<button class="pdel" data-rdel="${p.id}|${r.id}" aria-label="Delete reply">✕</button>` : ''}</div>`; };
+  const line = (r) => { const m = mem(r.by) || { name: 'Someone', emoji: '👤' }; return `<div class="rp" data-k="${r.id}">${face(m, 'xs')}<div class="rpb"><b>${r.by === S.me ? 'You' : esc(m.name)}</b> ${esc(r.text)}<span class="sub"> · ${ago(r.ts)}</span></div>${r.by === S.me || me.admin ? `<button class="pdel" data-rdel="${p.id}|${r.id}" aria-label="Delete reply">✕</button>` : ''}</div>`; };
   return `<div class="rps">${rs.length > shown.length ? `<button class="rpmore" data-rall="${p.id}">View all ${rs.length} replies</button>` : ''}${shown.map(line).join('')}${open ? `<div class="rpin"><input class="in" id="rp-text" maxlength="300" placeholder="Reply…" value="${esc(UI.rtext)}" autocomplete="off"><button class="btn sm" data-a="rp-send">Send</button></div>` : `<button class="rpbtn" data-rp="${p.id}">↩️ Reply</button>`}</div>`;
 };
 async function sendReply() {
@@ -1124,14 +1127,14 @@ function tabForum() {
     if (!isPost(p)) {
       const dm = canDel && p.kind !== 'tick' ? `<button class="pdel" data-del="${p.id}" aria-label="Delete">✕</button>` : '';
       if (p.kind === 'perfect') {
-        h += `<div class="card gold" data-k="${p.id}"><div class="ph">${avatar(m)}<span class="tt"><b>${who} finished everything today! 💯</b><span class="sub" style="display:block">${p.n ? `All ${p.n} habits done · ` : ''}${ago(p.ts)}</span></span></div>${rxRow(p, false)}${replyBlock(p)}</div>`;
+        h += `<div class="card gold" data-k="${p.id}"><div class="ph">${face(m)}<span class="tt"><b>${who} finished everything today! 💯</b><span class="sub" style="display:block">${p.n ? `All ${p.n} habits done · ` : ''}${ago(p.ts)}</span></span></div>${rxRow(p, false)}${replyBlock(p)}</div>`;
       } else {
         const line = p.kind === 'award' ? `awarded <b>${esc(mem(p.to)?.name || 'a teammate')}</b> a badge <button class="coin" data-badge="cus:${p.bid}" style="--bc:${p.c}">${esc(p.e)}</button> <b>${esc(p.t)}</b>`
           : p.kind === 'tick' ? `did <b>${esc(p.e)} ${esc(p.t)}</b>${p.sq ? '' : ' <span class="own">own habit</span>'}`
           : p.kind === 'pass' ? 'is taking a <b>😴 rest day</b> — streak safe'
           : p.kind === 'habit' ? `added a new habit: <b>${esc(p.e)} ${esc(p.t)}</b> ${p.hk === 'weekly' ? `(${p.perWeek}×/week)` : p.hk === 'once' ? '(one-time quest)' : '(daily)'}`
           : '';
-        h += `<div class="card ev ${p.kind}" data-k="${p.id}"><span class="evav" style="--c:${colorOf(m)}">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(m.emoji)}</span><div class="evb"><div class="evl"><b>${who}</b> ${line}<span class="sub"> · ${ago(p.ts)}</span></div>${rxRow(p, true)}</div>${dm}</div>`;
+        h += `<div class="card ev ${p.kind}" data-k="${p.id}">${face(m, 'sm')}<div class="evb"><div class="evl"><b>${who}</b> ${line}<span class="sub"> · ${ago(p.ts)}</span></div>${rxRow(p, true)}</div>${dm}</div>`;
       }
       continue;
     }
@@ -1140,16 +1143,16 @@ function tabForum() {
     const txt = p.text ? esc(p.text).replace(/\n/g, '<br>') : '';
     if (p.img || p.expired) {
       // PHOTO post
-      h += `<div class="card post photo" data-k="${p.id}"><div class="ph">${avatar(m)}<span class="tt"><b>${esc(m.name)}</b><span class="sub" style="display:block">${when}</span></span>${tgi ? `<span class="tagchip">${tgi[1]} ${tgi[2]}</span>` : ''}${del}</div>
+      h += `<div class="card post photo" data-k="${p.id}"><div class="ph">${face(m)}<span class="tt"><b>${esc(m.name)}</b><span class="sub" style="display:block">${when}</span></span>${tgi ? `<span class="tagchip">${tgi[1]} ${tgi[2]}</span>` : ''}${del}</div>
         ${p.img && !UI.gone?.has(p.id) && Date.now() + offset - p.ts < 7 * 864e5 ? `<img class="pimg" data-img="${p.id}" src="/api/img?id=${p.id}" loading="lazy" alt="Photo from ${esc(m.name)}" onerror="imgGone(this)">` : '<div class="gone">📷 Photo expired</div>'}
         ${txt ? `<p class="ptext">${txt}</p>` : ''}${whoLine(p)}${rxRow(p, false)}${replyBlock(p)}</div>`;
     } else if (tgi) {
       // CATEGORY post: themed card with artwork
-      h += `<div class="card post tagcard t-${p.tag}" data-k="${p.id}"><div class="art">${ART[p.tag]}</div><div class="tcb"><div class="ph">${avatar(m)}<span class="tt"><b>${esc(m.name)}</b><span class="sub" style="display:block">${when}</span></span>${del}</div>
+      h += `<div class="card post tagcard t-${p.tag}" data-k="${p.id}"><div class="art">${ART[p.tag]}</div><div class="tcb"><div class="ph">${face(m)}<span class="tt"><b>${esc(m.name)}</b><span class="sub" style="display:block">${when}</span></span>${del}</div>
         <div class="tcat">${tgi[1]} ${tgi[2]}</div><p class="ptext big">${txt}</p>${whoLine(p)}${rxRow(p, false)}${replyBlock(p)}</div></div>`;
     } else {
       // PLAIN text post
-      h += `<div class="card post plain" data-k="${p.id}"><div class="ph">${avatar(m)}<span class="tt"><b>${esc(m.name)}</b><span class="sub" style="display:block">${when}</span></span>${del}</div><p class="ptext">${txt}</p>${whoLine(p)}${rxRow(p, false)}${replyBlock(p)}</div>`;
+      h += `<div class="card post plain" data-k="${p.id}"><div class="ph">${face(m)}<span class="tt"><b>${esc(m.name)}</b><span class="sub" style="display:block">${when}</span></span>${del}</div><p class="ptext">${txt}</p>${whoLine(p)}${rxRow(p, false)}${replyBlock(p)}</div>`;
     }
   }
   return h + (UI.posts.length >= UI.fn ? '<button class="btn sec2 block" data-a="f-more" style="margin-top:6px">Show older</button>' : '');
