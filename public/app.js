@@ -966,12 +966,14 @@ function foodHTML() {
   const pl = plan.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 });
   const eaten = new Set(items.map((x) => x.plan).filter(Boolean));
   const chips = (x) => `<span class="mc p">🥩 P ${r1(x.p)}g</span><span class="mc f">🥗 F ${r1(x.f)}g</span><span class="mc k">🔥 ${Math.round(x.k)}</span>`;
-  const row = (x, done, check, del) => `<div class="fdrow plan ${done ? 'done' : ''}">${check}<div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small></div><div class="mcs">${chips(x)}</div>${del}</div>`;
+  const dailyIds = new Set(plan.filter((x) => x.daily).map((x) => x.id));
+  const dbtn = (id) => { const on = dailyIds.has(id); return `<button class="dly ${on ? 'on' : ''}" data-fd="daily|${id}" aria-pressed="${on}">🔁 ${on ? 'Daily' : 'Make daily'}</button>`; };
+  const row = (x, done, check, del, dayId) => `<div class="fdrow plan ${done ? 'done' : ''}">${check}<div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small>${dbtn(dayId)}</div><div class="mcs">${chips(x)}</div>${del}</div>`;
   const xbtn = (act, label) => `<button class="pdel" data-fd="${act}" aria-label="${label}">✕</button>`;
   // planned items first, then anything eaten that was not on the plan (already ticked, can be deleted)
   const planIds = new Set(plan.map((x) => x.id));
-  const rows = plan.map((x) => { const done = eaten.has(x.id); return row(x, done, `<button class="pchk" data-fd="ptog|${x.id}" role="checkbox" aria-checked="${done}" aria-label="Ate ${esc(x.n)}">${done ? '✓' : ''}</button>`, done ? '' : xbtn('pdel|' + x.id, 'Remove from plan')); })
-    .concat(items.filter((x) => !planIds.has(x.plan)).map((x) => row(x, true, '<span class="pchk">✓</span>', xbtn('del|' + x.id, 'Delete'))))
+  const rows = plan.map((x) => { const done = eaten.has(x.id); return row(x, done, `<button class="pchk" data-fd="ptog|${x.id}" role="checkbox" aria-checked="${done}" aria-label="Ate ${esc(x.n)}">${done ? '✓' : ''}</button>`, done ? '' : xbtn('pdel|' + x.id, x.daily ? 'Skip for today' : 'Remove from plan'), x.id); })
+    .concat(items.filter((x) => !planIds.has(x.plan)).map((x) => row(x, true, '<span class="pchk">✓</span>', xbtn('del|' + x.id, 'Delete'), dailyIds.has(x.plan) ? x.plan : x.id)))
     .join('');
   return `<div class="ncards">${ncard('🥩', 'Protein', t.p, w || 0, 'p')}${ncard('🥗', 'Fibre', t.f, fibreTarget(), 'f')}</div><div class="fkcal2">${Math.round(t.k)} kcal today${plan.length ? ` · ${Math.round(pl.k)} planned` : ''}</div>
     ${w ? '' : `<div class="fw"><input class="in" id="fd-w" type="number" inputmode="decimal" placeholder="Your weight (kg)"><button class="btn sm" data-fd="w">Save</button></div>`}
@@ -1039,6 +1041,14 @@ async function foodAct(spec) {
     if (st.text.trim()) commitFood();
     setFoodText(`${x.q.replace(/ ×.*| pc$/, '')} ${x.n.toLowerCase()}`);
     drawEntry(); return $('#fd-text').focus();
+  }
+  if (a === 'daily') {
+    return queue(async () => {
+      const on = !S.food.plan.some((x) => x.daily && x.id === arg);
+      await post({ action: 'food.daily', id: arg, on });
+      await refresh(true);
+      toast(on ? '🔁 Will be on your plan every day' : 'No longer daily after today');
+    });
   }
   if (a === 'ptog' || a === 'pdel') {
     // queued so quick taps are applied one after another
