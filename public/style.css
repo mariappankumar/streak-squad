@@ -465,4 +465,8 @@ html.noscroll, html.noscroll body { overflow: hidden; }
 /* daily food switch */
 .dly { display: block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; border: 1px dashed var(--line); background: none; color: var(--mu); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .dly.on { border: 1px solid var(--ac-b); background: var(--ac-d); color: var(--ac); }
-.dpick { display: flex; flex-direction: column; gap: 6px; } .dpick > div:last-child { display: flex; flex-wrap: wrap; gap: 6px; } .dpick .dly { margin: 0; padding: 7px 12px; font-size: 14px; }
+.cap .rep { padding: 4px 8px; margin: 0 2px; border-radius: 999px; border: 1px dashed var(--line); color: var(--mu); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.cap .rep.on { border: 1px solid var(--ac); background: var(--ac); color: var(--on); }
+.cap.dup { border-color: #ffb020; } .cap em { display: block; font-size: 11px; font-style: normal; color: #ffb020; text-align: left; }
+.dlink { align-self: flex-start; background: none; border: 0; padding: 8px 2px; color: var(--ac); font-size: 13px; font-weight: 700; }
+.dlrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); } .dlrow small { color: var(--mu); } .dlrow .nums { display: block; font-size: 12px; }

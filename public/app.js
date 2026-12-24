@@ -967,7 +967,7 @@ function foodHTML() {
   const eaten = new Set(items.map((x) => x.plan).filter(Boolean));
   const chips = (x) => `<span class="mc p">🥩 P ${r1(x.p)}g</span><span class="mc f">🥗 F ${r1(x.f)}g</span><span class="mc k">🔥 ${Math.round(x.k)}</span>`;
   const dailyIds = new Set(plan.filter((x) => x.daily).map((x) => x.id));
-  const dbtn = (id) => { const on = dailyIds.has(id); return on ? `<button class="dly on" data-fd="daily|${id}" aria-label="Daily food, tap to stop">🔁 Daily</button>` : ''; };
+  const dbtn = (id) => { const on = dailyIds.has(id); return on ? `<button class="dly on" data-fd="daily|${id}" aria-label="Manage daily foods">🔁 Daily</button>` : ''; };
   const row = (x, done, check, del, dayId) => `<div class="fdrow plan ${done ? 'done' : ''}">${check}<div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small>${dbtn(dayId)}</div><div class="mcs">${chips(x)}</div>${del}</div>`;
   const xbtn = (act, label) => `<button class="pdel" data-fd="${act}" aria-label="${label}">✕</button>`;
   // planned items first, then anything eaten that was not on the plan (already ticked, can be deleted)
@@ -979,6 +979,7 @@ function foodHTML() {
     ${w ? '' : `<div class="fw"><input class="in" id="fd-w" type="number" inputmode="decimal" placeholder="Your weight (kg)"><button class="btn sm" data-fd="w">Save</button></div>`}
     <div class="flab">📝 Today’s plan${plan.length ? ` · ${plan.filter((x) => eaten.has(x.id)).length}/${plan.length} done` : ''}</div>
     <div class="frow"><button class="btn" data-fd="plan">📝 Plan day</button><button class="btn sec2" data-fd="open">＋ Add food</button></div>
+    ${S.food?.daily?.length ? `<button class="dlink" data-fd="daily|">🔁 Daily foods (${S.food.daily.length}) · view or remove ›</button>` : ''}
     ${rows ? `<div class="flog">${rows}</div>` : '<div class="sub fhint">Plan your meals in the morning, then tick them off</div>'}`;
 }
 function openFoodEntry(mode = 'log') {
@@ -994,7 +995,7 @@ function foodEntryHTML() {
       ${quickHTML()}
       <div class="capbox"><div id="fd-caps" class="caps"></div>
         <textarea id="fd-text" rows="3" autocomplete="off" enterkeyhint="enter" placeholder="${planning ? 'What will you eat today? Add many items, e.g. 3 idli, 1 bowl sambar, paneer 75 gram, 2 eggs' : 'What did you just eat? Add one or more, e.g. 2 eggs, 1 banana'}">${esc(st.text)}</textarea></div>
-      <div class="sub fhow">Type “2 idli” or “idli 2”, then a comma or Enter</div>
+      <div class="sub fhow">Type “2 idli” or “idli 2”, then comma or Enter. Tap 🔁 on a food to repeat it daily.</div>
       <div id="fd-sug" class="sug">${sugHTML(st.text)}</div>
       <div id="fd-foot"></div>
     </div>`;
@@ -1005,18 +1006,25 @@ function quickHTML() {
   return `<div class="quick"><div class="sub">⭐ Your usual foods, tap to add</div><div class="qrow">${list.map((x, i) => `<button type="button" data-fd="quick|${i}"><b>${esc(x.n)}</b> ${esc(x.q.replace(' ×', ''))}<small>P ${r1(x.p)} · F ${r1(x.f)} · ${Math.round(x.k)} kcal</small></button>`).join('')}</div></div>`;
 }
 const pendingItems = () => parseFood(UI.fd.text);
-const dayKey = (x) => `${x.n}|${x.q}`.toLowerCase();
-// pick which of the foods being added should repeat every day
-function dailyPick(all) {
-  const have = new Set((S.food?.plan || []).filter((x) => x.daily).map(dayKey));
-  return `<div class="dpick"><div class="sub">🔁 Eat any of these every day? Tap it</div><div>${all.map((x, i) => {
-    const already = have.has(dayKey(x)), on = already || UI.fd.daily?.has(dayKey(x));
-    return `<button type="button" class="dly ${on ? 'on' : ''}" ${already ? 'disabled' : `data-fd="mk|${i}"`} aria-pressed="${!!on}">${on ? '✓ ' : ''}${esc(x.n)}${already ? ' · daily' : ''}</button>`;
-  }).join('')}</div></div>`;
+const foodName = (x) => x.n.toLowerCase();
+// each pill: a daily switch, and a warning if the same food is already there
+function pillHTML(x, i) {
+  const planning = UI.fd.mode === 'plan', today = [...(S.food?.items || []), ...(planning ? S.food?.plan || [] : [])];
+  const daily = (S.food?.daily || []).some((d) => foodName(d) === foodName(x)), on = daily || x.daily;
+  const warn = UI.fd.prev.findIndex((y) => foodName(y) === foodName(x)) < i ? 'added twice here' : today.some((y) => foodName(y) === foodName(x)) ? 'already in today’s list' : '';
+  return `<span class="cap ${x.unknown ? 'unk' : ''} ${warn ? 'dup' : ''}"><button type="button" data-fd="edit|${i}"><b>${esc(x.n)}</b> ${esc(x.q.replace(' ×', ''))}<small>${x.unknown ? 'not found' : `P ${r1(x.p)} · F ${r1(x.f)}`}</small>${warn ? `<em>⚠ ${warn}</em>` : ''}</button><button type="button" class="rep ${on ? 'on' : ''}" ${daily ? 'disabled' : `data-fd="mk|${i}"`} aria-pressed="${!!on}" aria-label="Repeat ${esc(x.n)} every day">🔁${on ? ' daily' : ''}</button><button type="button" data-fd="rm|${i}" aria-label="Remove ${esc(x.n)}">✕</button></span>`;
+}
+function dailyListHTML() {
+  const list = S.food?.daily || [];
+  return list.map((x) => `<div class="dlrow"><div><b>${esc(x.n)}</b> <small>${esc(x.q)}</small><small class="nums">P ${r1(x.p)}g · F ${r1(x.f)}g · ${Math.round(x.k)} kcal</small></div><button type="button" class="btn sec2 sm danger" data-fd="undaily|${x.id}">Remove</button></div>`).join('') || '<div class="sub">No daily foods. Tap 🔁 on a food while adding it.</div>';
+}
+function dailySheet() {
+  openSheet(`<div class="fhead"><h3>🔁 Daily foods</h3><button class="fx" data-fd="close" aria-label="Close">✕</button></div>
+    <div class="sub">These are put on your plan every day.</div><div id="dl-list">${dailyListHTML()}</div>`);
 }
 function drawEntry() {
   const box = $('#fd-caps'); if (!box) return;
-  box.innerHTML = UI.fd.prev.map((x, i) => `<span class="cap ${x.unknown ? 'unk' : ''}"><button type="button" data-fd="edit|${i}"><b>${esc(x.n)}</b> ${esc(x.q.replace(' ×', ''))}<small>${x.unknown ? 'not found' : `P ${r1(x.p)} · F ${r1(x.f)}`}</small></button><button type="button" data-fd="rm|${i}" aria-label="Remove ${esc(x.n)}">✕</button></span>`).join('');
+  box.innerHTML = UI.fd.prev.map(pillHTML).join('');
   drawFoot();
   const unk = $('#fd-unk');
   unk.innerHTML = UI.fd.prev.map((x, i) => (x.unknown ? `<div class="sub">${esc(x.n)}: not in the list, enter numbers</div><div class="fdin">${[['p', 'protein g'], ['f', 'fibre g'], ['k', 'kcal']].map(([k, ph]) => `<input type="number" inputmode="decimal" data-fi="${k}|${i}" placeholder="${ph}" value="${x[k] || ''}">`).join('')}</div>` : '')).join('');
@@ -1028,7 +1036,6 @@ function drawFoot() {
   const t = all.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 });
   const live = now.map((x) => `${esc(x.n)} ${esc(x.q.replace(' ×', ''))}${x.unknown ? '' : ` · P ${r1(x.p)}g · F ${r1(x.f)}g`}`).join(', ');
   $('#fd-sum').innerHTML = `${live ? `<div class="sub flive">Typing: ${live}</div>` : ''}${all.length ? `<div class="fdtot"><span>Total</span><span class="mcs"><span class="mc p">🥩 P ${r1(t.p)}g</span><span class="mc f">🥗 F ${r1(t.f)}g</span><span class="mc k">🔥 ${Math.round(t.k)}</span></span></div>
-    ${dailyPick(all)}
     <button class="btn block" data-fd="add" ${st.busy ? 'disabled' : ''}>${st.mode === 'plan' ? 'Add to plan' : 'Add to today'}</button>` : ''}`;
 }
 function setFoodText(value) { UI.fd.text = value; const el = $('#fd-text'); if (el && el.value !== value) el.value = value; $('#fd-sug').innerHTML = sugHTML(value); }
@@ -1052,16 +1059,18 @@ async function foodAct(spec) {
     setFoodText(`${x.q.replace(/ ×.*| pc$/, '')} ${x.n.toLowerCase()}`);
     drawEntry(); return $('#fd-text').focus();
   }
-  if (a === 'daily') {
+  if (a === 'daily') return dailySheet();
+  if (a === 'undaily') {
     return queue(async () => {
       await post({ action: 'food.daily', id: arg });
       await refresh(true);
-      toast('No longer daily after today');
+      const el = $('#dl-list'); if (el) el.innerHTML = dailyListHTML();
+      toast('Removed. It won’t come back tomorrow');
     });
   }
   if (a === 'mk') {
-    const x = [...st.prev, ...pendingItems()][+arg];
-    if (x) { st.daily ||= new Set(); const k = dayKey(x); if (!st.daily.delete(k)) st.daily.add(k); drawFoot(); }
+    const x = st.prev[+arg];
+    if (x) { const on = !x.daily; st.prev.forEach((y) => { if (foodName(y) === foodName(x)) y.daily = false; }); x.daily = on; drawEntry(); }
     return;
   }
   if (a === 'ptog' || a === 'pdel') {
@@ -1081,10 +1090,10 @@ async function foodAct(spec) {
     try {
       const ticked = [];
       while (st.prev.length) { // the server takes 15 items at a time
-        const r = await post({ action: st.mode === 'plan' ? 'plan.add' : 'food.add', items: st.prev.slice(0, 15).map((x) => ({ ...x, daily: !!st.daily?.has(dayKey(x)) || S.food.plan.some((d) => d.daily && dayKey(d) === dayKey(x)) })) });
+        const r = await post({ action: st.mode === 'plan' ? 'plan.add' : 'food.add', items: st.prev.slice(0, 15).map((x) => ({ ...x, daily: !!x.daily || (S.food.daily || []).some((d) => foodName(d) === foodName(x) && d.q === x.q) })) });
         st.prev.splice(0, 15); ticked.push(...(r.ticked || []));
       }
-      st.daily?.clear(); closeSheet(); await refresh(true);
+      closeSheet(); await refresh(true);
       if (ticked.length) { toast('🎯 ' + ticked.join(' + ') + ' — ticked for you'); buzz(); }
     } catch (er) { toast(er.message); drawEntry(); }
     st.busy = false;
