@@ -989,12 +989,18 @@ function foodEntryHTML() {
   const st = UI.fd, planning = st.mode === 'plan';
   return `<div class="fhead"><h3>${planning ? '📝 Plan your day' : '🍽️ Add food'}</h3><button class="fx" data-fd="close" aria-label="Close">✕</button></div>
     <div class="fnew">
+      ${quickHTML()}
       <div class="capbox"><div id="fd-caps" class="caps"></div>
         <textarea id="fd-text" rows="3" autocomplete="off" enterkeyhint="enter" placeholder="${planning ? 'What will you eat today? Add many items, e.g. 3 idli, 1 bowl sambar, paneer 75 gram, 2 eggs' : 'What did you just eat? Add one or more, e.g. 2 eggs, 1 banana'}">${esc(st.text)}</textarea></div>
       <div class="sub fhow">Type “2 idli” or “idli 2”, then a comma or Enter</div>
       <div id="fd-sug" class="sug">${sugHTML(st.text)}</div>
       <div id="fd-foot"></div>
     </div>`;
+}
+function quickHTML() {
+  const list = S.food?.quick || [];
+  if (!list.length) return '';
+  return `<div class="quick"><div class="sub">⭐ Your usual foods, tap to add</div><div class="qrow">${list.map((x, i) => `<button type="button" data-fd="quick|${i}"><b>${esc(x.n)}</b> ${esc(x.q.replace(' ×', ''))}<small>P ${r1(x.p)} · F ${r1(x.f)} · ${Math.round(x.k)} kcal</small></button>`).join('')}</div></div>`;
 }
 const pendingItems = () => parseFood(UI.fd.text);
 function drawEntry() {
@@ -1027,6 +1033,7 @@ async function foodAct(spec) {
   if (a === 'plan') return openFoodEntry('plan');
   if (a === 'close') return closeSheet();
   if (a === 'rm') { st.prev.splice(+arg, 1); return drawEntry(); }
+  if (a === 'quick') { const x = S.food.quick[+arg]; if (x) { st.prev.push({ ...x }); drawEntry(); buzz(); } return; }
   if (a === 'edit') {
     const x = st.prev.splice(+arg, 1)[0];
     if (st.text.trim()) commitFood();
@@ -1407,7 +1414,7 @@ refresh(true);
 window.addEventListener('error', (e) => toast('Something went wrong: ' + (e.message || 'unknown error')));
 window.addEventListener('unhandledrejection', (e) => toast('Something went wrong: ' + (e.reason?.message || 'unknown error')));
 
-document.addEventListener('mousedown', (e) => { if (e.target.closest('.sug button, .caps button, #fd-foot button')) e.preventDefault(); });
+document.addEventListener('mousedown', (e) => { if (e.target.closest('.sug button, .caps button, .qrow button, #fd-foot button')) e.preventDefault(); });
 
 // the food entry lives in a bottom sheet, which the main click handler ignores
 function applySug(name) { const ta = $('#fd-text'); if (!ta) return; foodTyped(applySuggestion(ta.value, name)); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }

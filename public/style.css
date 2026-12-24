@@ -459,3 +459,6 @@ html.noscroll, html.noscroll body { overflow: hidden; }
 /* the post a notification opened */
 #app [data-k] { scroll-margin-top: calc(var(--top) + 14px); }
 #app .card.found { outline: 2px solid var(--ac); outline-offset: 2px; }
+/* usual foods, one tap to add */
+.quick { display: flex; flex-direction: column; gap: 6px; min-width: 0; } .qrow { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; } .qrow::-webkit-scrollbar { display: none; }
+.qrow button { flex: none; text-align: left; padding: 8px 12px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); color: var(--tx); font-size: 14px; } .qrow small { display: block; font-size: 11px; color: var(--mu); } .qrow button:active { background: var(--ac-d); border-color: var(--ac); }
