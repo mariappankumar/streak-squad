@@ -465,3 +465,4 @@ html.noscroll, html.noscroll body { overflow: hidden; }
 /* daily food switch */
 .dly { display: block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; border: 1px dashed var(--line); background: none; color: var(--mu); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .dly.on { border: 1px solid var(--ac-b); background: var(--ac-d); color: var(--ac); }
+.dpick { display: flex; flex-direction: column; gap: 6px; } .dpick > div:last-child { display: flex; flex-wrap: wrap; gap: 6px; } .dpick .dly { margin: 0; padding: 7px 12px; font-size: 14px; }
