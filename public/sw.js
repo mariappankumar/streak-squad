@@ -1,5 +1,5 @@
-const CACHE = 'ss-v60';
-const SHELL = ['/', '/style.css', '/app.js', '/logic.js', '/themes.js', '/food.js', '/manifest.webmanifest', '/icon-192.png'];
+const CACHE = 'ss-v61';
+const SHELL = ['/', '/style.css', '/app.js', '/logic.js', '/themes.js', '/food.js', '/nutrition.js', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

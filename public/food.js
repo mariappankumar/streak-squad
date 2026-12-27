@@ -1,6 +1,8 @@
 // Built-in food table + a small parser: "2 idli, 1 bowl sambar, 100g paneer" -> protein / fibre / kcal.
 // Each row:  names (/ separated) ; serving unit ; serving weight in grams ; kcal ; protein g ; fibre g   (per ONE serving)
 // Values are typical averages (IFCT / USDA), good enough for daily tracking, not lab-exact.
+import { MORE } from './nutrition.js';
+
 const RAW = `
 idli;pc;40;58;2;0.6
 mini idli;pc;15;22;0.8;0.2
@@ -141,7 +143,7 @@ tea/chai;cup;150;60;1.5;0
 green tea/black tea;cup;150;2;0;0
 coconut water;glass;250;46;1.7;2.6
 juice/orange juice/fruit juice;glass;250;110;1.7;0.5
-cola/soft drink/soda;glass;330;140;0;0
+cola/coke/pepsi/thums up/sprite/soft drink/cool drink/soda;glass;330;140;0;0
 ghee;tsp;5;45;0;0
 butter;tsp;5;36;0;0
 oil;tsp;5;45;0;0
@@ -374,7 +376,7 @@ wine;glass;150;125;0;0
 
 export const FOODS = RAW.trim().split('\n').map((l) => {
   const [n, u, g, k, p, f, v] = l.split(';');
-  return { names: n.split('/'), u, g: +g, k: +k, p: +p, f: +f, v: +v || 0 };
+  return { names: n.split('/'), u, g: +g, k: +k, p: +p, f: +f, v: +v || 0, ...MORE[n.split('/')[0]] };
 });
 
 // grams (or ml) for one of each measuring unit, used when you type a unit other than the food's own
@@ -483,9 +485,31 @@ export function parseFood(text) {
     const key = UNIT_KEY[unit];
     if (key && (key !== f.u || key === 'g')) factor = (qty * (key !== 'g' && f.v && ['cup', 'bowl', 'katori', 'glass', 'plate'].includes(key) ? f.v : UNIT_G[unit])) / f.g;
     const shown = f.names[0].replace(/\b\w/g, (c) => c.toUpperCase());
-    out.push({ n: shown, q: key ? r1(qty) + ' ' + unit.replace(/^glasses$/, 'glass').replace(/(?<!s)s$/, '') : r1(qty) + (f.u === 'pc' ? ' pc' : ' × ' + (f.u === 'g' ? f.g + 'g' : f.u)), p: r1(f.p * factor), f: r1(f.f * factor), k: Math.round(f.k * factor) });
+    out.push({ n: shown, q: key ? r1(qty) + ' ' + unit.replace(/^glasses$/, 'glass').replace(/(?<!s)s$/, '') : r1(qty) + (f.u === 'pc' ? ' pc' : ' × ' + (f.u === 'g' ? f.g + 'g' : f.u)), p: r1(f.p * factor), f: r1(f.f * factor), k: Math.round(f.k * factor), c: r1(f.c * factor), t: r1(f.t * factor), s: r1(f.s * factor), na: Math.round(f.na * factor) });
   }
   return out;
+}
+
+// Entries saved before carbs and fat existed: work them out from the food and its calories.
+export function fillIn(x) {
+  if (x.c !== undefined) return x;
+  const f = FOODS.find((y) => y.names[0] === String(x.n).toLowerCase());
+  if (!f) return x;
+  const m = f.k && x.k ? x.k / f.k : 1;
+  return { ...x, c: r1(f.c * m), t: r1(f.t * m), s: r1(f.s * m), na: Math.round(f.na * m) };
+}
+
+// Daily limits from body details (Mifflin-St Jeor for energy; WHO limits for added sugar and salt).
+export const ACTIVITY = { low: ['Mostly sitting', 1.2], light: ['Light: walks, 1–3 workouts a week', 1.375], mid: ['Active: 3–5 workouts a week', 1.55], high: ['Very active: hard daily training', 1.725] };
+export const GOALS = { lose: ['Lose weight', -400], keep: ['Stay the same', 0], gain: ['Gain weight or muscle', 300] };
+export function targetsFor(b, w) {
+  if (!b || !w || !(b.age >= 18)) return null;
+  const male = b.sex === 'm', bmi = w / (b.h / 100) ** 2;
+  const burn = (10 * w + 6.25 * b.h - 5 * b.age + (male ? 5 : -161)) * (ACTIVITY[b.act] || ACTIVITY.low)[1];
+  const goal = b.goal === 'lose' && bmi < 18.5 ? 'keep' : b.goal; // never push an underweight person to eat less
+  const kcal = Math.round(Math.max(male ? 1500 : 1200, burn + (GOALS[goal] || GOALS.keep)[1]) / 10) * 10;
+  const fat = Math.round((kcal * 0.27) / 9);
+  return { kcal, t: fat, c: Math.round((kcal - fat * 9 - w * 1.2 * 4) / 4), s: Math.round((kcal * 0.1) / 4), salt: 5, bmi: Math.round(bmi * 10) / 10 };
 }
 
 // ---- auto-suggest while typing ----

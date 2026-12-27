@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { THEMES, themeOf, colorOf as ownColor } from './themes.js';
-import { parseFood, suggestFood, applySuggestion, takeFinished } from './food.js';
+import { parseFood, suggestFood, applySuggestion, takeFinished, fillIn, targetsFor, ACTIVITY, GOALS } from './food.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -946,7 +946,47 @@ function awardSheet(toId) {
 // ---------- home (Today | Squad) ----------
 
 // ---------- food log ----------
-const foodTot = () => (S.food?.items || []).reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 });
+const sumFood = (list) => list.map(fillIn).reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k, c: a.c + (x.c || 0), t: a.t + (x.t || 0), s: a.s + (x.s || 0), na: a.na + (x.na || 0) }), { p: 0, f: 0, k: 0, c: 0, t: 0, s: 0, na: 0 });
+const foodTot = () => sumFood(S.food?.items || []);
+// what is worth watching about one portion
+const tags = (x) => [[x.s >= 10, 'high sugar'], [x.t >= 15, 'high fat'], [x.na >= 600, 'high salt']].filter((y) => y[0]).map((y) => y[1]).join(' · ');
+const macros = (x) => `<span class="mc p">🥩 P ${r1(x.p)}g</span><span class="mc c">🍚 Carbs ${r1(x.c || 0)}g</span><span class="mc t">🧈 Fat ${r1(x.t || 0)}g</span><span class="mc f">🥗 Fibre ${r1(x.f)}g</span><span class="mc k">🔥 ${Math.round(x.k)}</span>`;
+// [key, name, value from totals, limit from targets, unit, what to cut back on]
+const LIMITS = [['k', 'Calories', (t) => t.k, (g) => g.kcal, '', 'big portions'], ['c', 'Carbs', (t) => t.c, (g) => g.c, 'g', 'rice, rotis and sweets'], ['t', 'Fat', (t) => t.t, (g) => g.t, 'g', 'fried food, ghee, butter and creamy gravies'],
+  ['s', 'Added sugar', (t) => t.s, (g) => g.s, 'g', 'sweets, soft drinks and sweet tea or coffee'], ['na', 'Salt', (t) => t.na / 400, (g) => g.salt, 'g', 'pickle, papad, chips and packaged food']];
+function limitsHTML(t, planned, items) {
+  const g = targetsFor(S.food?.body, S.food?.w);
+  if (!g) return S.food?.body ? `<div class="card limits"><div class="sub">Daily limits are worked out for adults only. Your food totals are still counted.</div><div class="mcs">${macros(t)}</div></div>`
+    : '<div class="card limits"><b>🎯 How much should you eat?</b><div class="sub">Tell us your height, weight and age to see your daily limits and what to avoid.</div><button class="btn block" data-fd="body">Set my limits</button></div>';
+  const bars = LIMITS.map(([, name, val, max, unit]) => {
+    const v = val(t), m = max(g), cls = v > m ? 'over' : v > m * 0.85 ? 'near' : '';
+    return `<div class="lim ${cls}"><span>${name}</span><i><u style="width:${Math.min(100, (v / m) * 100)}%"></u></i><b>${Math.round(v)}<small> / ${m}${unit}</small></b></div>`;
+  }).join('');
+  const tips = [];
+  for (const [key, name, val, max, unit, cut] of LIMITS) {
+    const v = val(t), m = max(g);
+    const top = [...items].map(fillIn).filter((x) => x[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, 2).map((x) => esc(x.n)).join(' and ');
+    if (v > m) tips.push(`<div class="tip over">🔴 <b>${name} ${/s$/.test(name) ? 'are' : 'is'} over by ${Math.round(v - m) || 1}${unit || ' kcal'}.</b> ${top ? `Mostly from ${top}. ` : ''}Avoid ${cut} for the rest of today.</div>`);
+    else if (val(planned) > m) tips.push(`<div class="tip">🟠 <b>Your plan goes over on ${name.toLowerCase()}.</b> Swap or shrink something.</div>`);
+    else if (v > m * 0.85) tips.push(`<div class="tip">🟡 <b>${name} ${/s$/.test(name) ? 'are' : 'is'} nearly at the limit.</b> Go easy on ${cut}.</div>`);
+  }
+  if (!tips.length && items.length) tips.push('<div class="tip ok">🟢 Everything is within your limits so far.</div>');
+  const blank = items.filter((x) => !x.k && !x.p && !fillIn(x).c && !/water|black coffee|green tea/i.test(x.n)).map((x) => esc(x.n));
+  if (blank.length) tips.push(`<div class="tip">❔ Not counted, no numbers for: ${blank.join(', ')}.</div>`);
+  return `<div class="card limits"><div class="limh"><b>🎯 Today’s limits</b><button class="dlink" data-fd="body">Edit my details</button></div>${bars}${tips.join('')}<div class="sub tiny">Estimates for guidance, not medical advice.</div></div>`;
+}
+function bodySheet() {
+  const b = S.food?.body || {};
+  const sel = (id, label, opts, cur) => `<div class="fld"><label>${label}</label><select class="in" id="${id}">${opts.map(([v, n]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`;
+  const num = (id, label, v) => `<div class="fld"><label>${label}</label><input class="in" id="${id}" type="number" inputmode="decimal" value="${v || ''}"></div>`;
+  openSheet(`<div class="fhead"><h3>🎯 Your daily limits</h3><button class="fx" data-fd="close" aria-label="Close">✕</button></div>
+    <div class="sub">Only used to work out how much you should eat. The squad doesn’t see it.</div>
+    <div class="bgrid">${num('bd-h', 'Height (cm)', b.h)}${num('bd-w', 'Weight (kg)', S.food?.w)}${num('bd-a', 'Age', b.age)}${sel('bd-s', 'Sex', [['m', 'Male'], ['f', 'Female']], b.sex)}</div>
+    ${sel('bd-act', 'How active are you?', Object.entries(ACTIVITY).map(([k, v]) => [k, v[0]]), b.act || 'light')}
+    ${sel('bd-g', 'Your goal', Object.entries(GOALS).map(([k, v]) => [k, v[0]]), b.goal || 'keep')}
+    <div class="sub tiny">Pregnant, or have diabetes, blood pressure or kidney trouble? Follow your doctor’s numbers instead.</div>
+    <button class="btn block" data-fd="bsave">Save</button>`);
+}
 const fibreTarget = () => { const h = S.habits.find((x) => x.scope === 'squad' && !x.archived && /^fibre/i.test(x.title)); return +(h?.title.match(/(\d+)\s*g/i) || [])[1] || 15; };
 const r1 = (x) => Math.round(x * 10) / 10;
 function fbar(label, val, target) {
@@ -963,9 +1003,11 @@ function ncard(emoji, label, val, target, cls) {
 const sugHTML = (text) => suggestFood(text).map((n) => `<button type="button" data-fs="${esc(n)}">${esc(n)}</button>`).join('');
 function foodHTML() {
   const t = foodTot(), w = S.food?.w, items = S.food?.items || [], plan = S.food?.plan || [];
-  const pl = plan.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 });
+  const pl = sumFood(plan);
   const eaten = new Set(items.map((x) => x.plan).filter(Boolean));
-  const chips = (x) => `<span class="mc p">🥩 P ${r1(x.p)}g</span><span class="mc f">🥗 F ${r1(x.f)}g</span><span class="mc k">🔥 ${Math.round(x.k)}</span>`;
+  const chips = (y) => { const x = fillIn(y); return macros(x) + (tags(x) ? `<span class="mc warn">⚠ ${tags(x)}</span>` : ''); };
+  // planned but not yet eaten counts towards "your plan goes over"
+  const whole = sumFood([...items, ...plan.filter((x) => !eaten.has(x.id))]);
   const dailyIds = new Set(plan.filter((x) => x.daily).map((x) => x.id));
   const dbtn = (id) => { const on = dailyIds.has(id); return on ? `<button class="dly on" data-fd="daily|${id}" aria-label="Manage daily foods">🔁 Daily</button>` : ''; };
   const row = (x, done, check, del, dayId) => `<div class="fdrow plan ${done ? 'done' : ''}">${check}<div class="fdn"><b>${esc(x.n)}</b><small>${esc(x.q)}</small>${dbtn(dayId)}</div><div class="mcs">${chips(x)}</div>${del}</div>`;
@@ -976,7 +1018,7 @@ function foodHTML() {
     .concat(items.filter((x) => !planIds.has(x.plan)).map((x) => row(x, true, '<span class="pchk">✓</span>', xbtn('del|' + x.id, 'Delete'), dailyIds.has(x.plan) ? x.plan : x.id)))
     .join('');
   return `<div class="ncards">${ncard('🥩', 'Protein', t.p, w || 0, 'p')}${ncard('🥗', 'Fibre', t.f, fibreTarget(), 'f')}</div><div class="fkcal2">${Math.round(t.k)} kcal today${plan.length ? ` · ${Math.round(pl.k)} planned` : ''}</div>
-    ${w ? '' : `<div class="fw"><input class="in" id="fd-w" type="number" inputmode="decimal" placeholder="Your weight (kg)"><button class="btn sm" data-fd="w">Save</button></div>`}
+    ${limitsHTML(t, whole, items)}
     <div class="flab">📝 Today’s plan${plan.length ? ` · ${plan.filter((x) => eaten.has(x.id)).length}/${plan.length} done` : ''}</div>
     <div class="frow"><button class="btn" data-fd="plan">📝 Plan day</button><button class="btn sec2" data-fd="open">＋ Add food</button></div>
     ${S.food?.daily?.length ? `<button class="dlink" data-fd="daily|">🔁 Daily foods (${S.food.daily.length}) · view or remove ›</button>` : ''}
@@ -1003,7 +1045,7 @@ function foodEntryHTML() {
 function quickHTML() {
   const list = S.food?.quick || [];
   if (!list.length) return '';
-  return `<div class="quick"><div class="sub">⭐ Your usual foods, tap to add</div><div class="qrow">${list.map((x, i) => `<button type="button" data-fd="quick|${i}"><b>${esc(x.n)}</b> ${esc(x.q.replace(' ×', ''))}<small>P ${r1(x.p)} · F ${r1(x.f)} · ${Math.round(x.k)} kcal</small></button>`).join('')}</div></div>`;
+  return `<div class="quick"><div class="sub">⭐ Your usual foods, tap to add</div><div class="qrow">${list.map((x, i) => `<button type="button" data-fd="quick|${i}"><b>${esc(x.n)}</b> ${esc(x.q.replace(' ×', ''))}<small>P ${r1(x.p)} · ${Math.round(x.k)} kcal</small></button>`).join('')}</div></div>`;
 }
 const pendingItems = () => parseFood(UI.fd.text);
 const foodName = (x) => x.n.toLowerCase();
@@ -1012,11 +1054,11 @@ function pillHTML(x, i) {
   const planning = UI.fd.mode === 'plan', today = [...(S.food?.items || []), ...(planning ? S.food?.plan || [] : [])];
   const daily = (S.food?.daily || []).some((d) => foodName(d) === foodName(x)), on = daily || x.daily;
   const warn = UI.fd.prev.findIndex((y) => foodName(y) === foodName(x)) < i ? 'added twice here' : today.some((y) => foodName(y) === foodName(x)) ? 'already in today’s list' : '';
-  return `<span class="cap ${x.unknown ? 'unk' : ''} ${warn ? 'dup' : ''}"><button type="button" data-fd="edit|${i}"><b>${esc(x.n)}</b> ${esc(x.q.replace(' ×', ''))}<small>${x.unknown ? 'not found' : `P ${r1(x.p)} · F ${r1(x.f)}`}</small>${warn ? `<em>⚠ ${warn}</em>` : ''}</button><button type="button" class="rep ${on ? 'on' : ''}" ${daily ? 'disabled' : `data-fd="mk|${i}"`} aria-pressed="${!!on}" aria-label="Repeat ${esc(x.n)} every day">🔁${on ? ' daily' : ''}</button><button type="button" data-fd="rm|${i}" aria-label="Remove ${esc(x.n)}">✕</button></span>`;
+  return `<span class="cap ${x.unknown ? 'unk' : ''} ${warn ? 'dup' : ''}"><button type="button" data-fd="edit|${i}"><b>${esc(x.n)}</b> ${esc(x.q.replace(' ×', ''))}<small>${x.unknown ? 'not found' : `P ${r1(x.p)} · C ${r1(x.c || 0)} · Fat ${r1(x.t || 0)}`}</small>${tags(x) ? `<em>⚠ ${tags(x)}</em>` : ''}${warn ? `<em>⚠ ${warn}</em>` : ''}</button><button type="button" class="rep ${on ? 'on' : ''}" ${daily ? 'disabled' : `data-fd="mk|${i}"`} aria-pressed="${!!on}" aria-label="Repeat ${esc(x.n)} every day">🔁${on ? ' daily' : ''}</button><button type="button" data-fd="rm|${i}" aria-label="Remove ${esc(x.n)}">✕</button></span>`;
 }
 function dailyListHTML() {
   const list = S.food?.daily || [];
-  return list.map((x) => `<div class="dlrow"><div><b>${esc(x.n)}</b> <small>${esc(x.q)}</small><small class="nums">P ${r1(x.p)}g · F ${r1(x.f)}g · ${Math.round(x.k)} kcal</small></div><button type="button" class="btn sec2 sm danger" data-fd="undaily|${x.id}">Remove</button></div>`).join('') || '<div class="sub">No daily foods. Tap 🔁 on a food while adding it.</div>';
+  return list.map((x) => `<div class="dlrow"><div><b>${esc(x.n)}</b> <small>${esc(x.q)}</small><small class="nums">P ${r1(x.p)}g · Fibre ${r1(x.f)}g · ${Math.round(x.k)} kcal</small></div><button type="button" class="btn sec2 sm danger" data-fd="undaily|${x.id}">Remove</button></div>`).join('') || '<div class="sub">No daily foods. Tap 🔁 on a food while adding it.</div>';
 }
 function dailySheet() {
   openSheet(`<div class="fhead"><h3>🔁 Daily foods</h3><button class="fx" data-fd="close" aria-label="Close">✕</button></div>
@@ -1027,15 +1069,18 @@ function drawEntry() {
   box.innerHTML = UI.fd.prev.map(pillHTML).join('');
   drawFoot();
   const unk = $('#fd-unk');
-  unk.innerHTML = UI.fd.prev.map((x, i) => (x.unknown ? `<div class="sub">${esc(x.n)}: not in the list, enter numbers</div><div class="fdin">${[['p', 'protein g'], ['f', 'fibre g'], ['k', 'kcal']].map(([k, ph]) => `<input type="number" inputmode="decimal" data-fi="${k}|${i}" placeholder="${ph}" value="${x[k] || ''}">`).join('')}</div>` : '')).join('');
+  unk.innerHTML = UI.fd.prev.map((x, i) => (x.unknown ? `<div class="sub">${esc(x.n)}: not in the list, enter numbers</div><div class="fdin">${[['p', 'protein g'], ['c', 'carbs g'], ['t', 'fat g'], ['f', 'fibre g'], ['k', 'kcal']].map(([k, ph]) => `<input type="number" inputmode="decimal" data-fi="${k}|${i}" placeholder="${ph}" value="${x[k] || ''}">`).join('')}</div>` : '')).join('');
 }
 function drawFoot() {
   const foot = $('#fd-foot'); if (!foot) return;
   if (!$('#fd-unk')) foot.innerHTML = '<div id="fd-unk"></div><div id="fd-sum"></div>';
   const st = UI.fd, now = pendingItems(), all = [...st.prev, ...now];
-  const t = all.reduce((a, x) => ({ p: a.p + x.p, f: a.f + x.f, k: a.k + x.k }), { p: 0, f: 0, k: 0 });
-  const live = now.map((x) => `${esc(x.n)} ${esc(x.q.replace(' ×', ''))}${x.unknown ? '' : ` · P ${r1(x.p)}g · F ${r1(x.f)}g`}`).join(', ');
-  $('#fd-sum').innerHTML = `${live ? `<div class="sub flive">Typing: ${live}</div>` : ''}${all.length ? `<div class="fdtot"><span>Total</span><span class="mcs"><span class="mc p">🥩 P ${r1(t.p)}g</span><span class="mc f">🥗 F ${r1(t.f)}g</span><span class="mc k">🔥 ${Math.round(t.k)}</span></span></div>
+  const t = sumFood(all);
+  // would adding these take today past a limit?
+  const g = targetsFor(S.food?.body, S.food?.w), sofar = sumFood(st.mode === 'plan' ? [...S.food.items, ...S.food.plan.filter((x) => !S.food.items.some((y) => y.plan === x.id))] : S.food.items);
+  const past = g ? LIMITS.filter(([, , val, max]) => val(t) > 0 && val(sofar) + val(t) > max(g)).map((l) => l[1].toLowerCase()) : [];
+  const live = now.map((x) => `${esc(x.n)} ${esc(x.q.replace(' ×', ''))}${x.unknown ? '' : ` · P ${r1(x.p)}g · ${Math.round(x.k)} kcal`}`).join(', ');
+  $('#fd-sum').innerHTML = `${live ? `<div class="sub flive">Typing: ${live}</div>` : ''}${all.length ? `<div class="fdtot"><span>Total</span><span class="mcs">${macros(t)}</span></div>${past.length ? `<div class="tip over">🔴 This takes you over your limit for ${past.join(', ')}.</div>` : ''}
     <button class="btn block" data-fd="add" ${st.busy ? 'disabled' : ''}>${st.mode === 'plan' ? 'Add to plan' : 'Add to today'}</button>` : ''}`;
 }
 function setFoodText(value) { UI.fd.text = value; const el = $('#fd-text'); if (el && el.value !== value) el.value = value; $('#fd-sug').innerHTML = sugHTML(value); }
@@ -1098,8 +1143,13 @@ async function foodAct(spec) {
     } catch (er) { toast(er.message); drawEntry(); }
     st.busy = false;
   } else if (a === 'del') { try { await post({ action: 'food.del', id: arg }); await refresh(true); } catch (er) { toast(er.message); } }
-  else if (a === 'w') {
-    try { const r = await post({ action: 'food.weight', w: $('#fd-w')?.value }); await refresh(true); if (r.ticked?.length) toast('🎯 ' + r.ticked.join(' + ') + ' — ticked for you'); } catch (er) { toast(er.message); }
+  else if (a === 'body') return bodySheet();
+  else if (a === 'bsave') {
+    const v = (id) => $(id)?.value;
+    try {
+      const r = await post({ action: 'food.profile', h: v('#bd-h'), w: v('#bd-w'), age: v('#bd-a'), sex: v('#bd-s'), act: v('#bd-act'), goal: v('#bd-g') });
+      closeSheet(); await refresh(true); toast(r.ticked?.length ? '🎯 ' + r.ticked.join(' + ') + ' — ticked for you' : 'Saved');
+    } catch (er) { return toast(er.message); }
   }
   render();
 }
@@ -1337,6 +1387,7 @@ document.addEventListener('click', (e) => {
     UI.tab = d.tab;
     history.replaceState(null, '', '/'); render(); scrollTo(0, 0);
     if (UI.tab === 'forum') { markForumSeen(); loadForum(); }
+    if (UI.tab === 'food' && S?.food && !S.food.body && !LS.getItem('ss_body')) { LS.setItem('ss_body', '1'); bodySheet(); }
   }
   else if (d.fd) foodAct(d.fd);
   else if (d.rp) { UI.rp = d.rp; UI.rtext = ''; render(); document.getElementById('rp-text')?.focus(); }

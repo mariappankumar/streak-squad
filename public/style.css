@@ -470,3 +470,10 @@ html.noscroll, html.noscroll body { overflow: hidden; }
 .cap.dup { border-color: #ffb020; } .cap em { display: block; font-size: 11px; font-style: normal; color: #ffb020; text-align: left; }
 .dlink { align-self: flex-start; background: none; border: 0; padding: 8px 2px; color: var(--ac); font-size: 13px; font-weight: 700; }
 .dlrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); } .dlrow small { color: var(--mu); } .dlrow .nums { display: block; font-size: 12px; }
+/* daily limits */
+.card.limits { display: flex; flex-direction: column; gap: 9px; margin: 10px 0; } .limh { display: flex; justify-content: space-between; align-items: center; } .limh .dlink { padding: 0; }
+.lim { display: grid; grid-template-columns: 92px 1fr auto; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; } .lim i { height: 8px; border-radius: 4px; background: var(--s3); overflow: hidden; } .lim u { display: block; height: 100%; background: var(--ac); }
+.lim b { min-width: 84px; text-align: right; } .lim small { color: var(--mu); font-weight: 600; } .lim.near u { background: #ffb020; } .lim.over u { background: var(--rd); } .lim.over b { color: var(--rd); }
+.tip { padding: 9px 11px; border-radius: 12px; background: var(--s2); font-size: 13px; line-height: 1.4; } .tip.over { border: 1px solid var(--rd); } .tiny { font-size: 11px; }
+.bgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; } .bgrid .in { min-width: 0; width: 100%; } select.in { width: 100%; color: var(--tx); }
+.mc.warn { color: #ffb020; }
